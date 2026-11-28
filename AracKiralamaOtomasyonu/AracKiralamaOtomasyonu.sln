@@ -1,0 +1,25 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.13.35931.197 d17.13
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AracKiralamaOtomasyonu", "AracKiralamaOtomasyonu\AracKiralamaOtomasyonu.csproj", "{46E5BE75-6CB4-46FF-97A8-2B78595F0AE3}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{46E5BE75-6CB4-46FF-97A8-2B78595F0AE3}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{46E5BE75-6CB4-46FF-97A8-2B78595F0AE3}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{46E5BE75-6CB4-46FF-97A8-2B78595F0AE3}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{46E5BE75-6CB4-46FF-97A8-2B78595F0AE3}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {FAFEB5E7-C904-40BF-83D2-1766DD255416}
+	EndGlobalSection
+EndGlobal
