@@ -9,3 +9,6 @@ obj/
 *.exe
 *.pdb
 packages/
+
+# PostgreSQL bağlantı bilgileri yalnızca yerelde tutulur; GitHub'a gönderilmez.
+AracKiralamaOtomasyonu/db-connection.local.txt
