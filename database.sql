@@ -56,13 +56,29 @@ CREATE TABLE kiralamalar (
 
 -- 2. TRIGGER (Kiralama durumu değişince aracın durumunu otomatik günceller)
 
-CREATE OR REPLACE FUNCTION fn_arac_durum_guncelle()
+CREATE OR REPLACE FUNCTION public.fn_arac_durum_guncelle()
 RETURNS TRIGGER AS $$
 BEGIN
-    IF NEW.kiralama_durumu = 'AKTIF' THEN
-        UPDATE araclar SET durum = 'KIRADA' WHERE arac_id = NEW.arac_id;
-    ELSIF NEW.kiralama_durumu IN ('TAMAMLANDI', 'IPTAL') THEN
-        UPDATE araclar SET durum = 'MUSAIT' WHERE arac_id = NEW.arac_id;
+    -- Yalnızca aktif kiralama araç durumunu değiştirir.
+    IF NEW.arac_id IS NULL OR (
+        NEW.kiralama_durumu IS DISTINCT FROM 'AKTIF'
+        AND (TG_OP = 'INSERT' OR OLD.kiralama_durumu IS DISTINCT FROM 'AKTIF')
+    ) THEN
+        RETURN NEW;
+    END IF;
+
+    -- Aynı araçtaki eşzamanlı durum değişikliklerini sıraya koyar.
+    PERFORM 1 FROM public.araclar WHERE arac_id = NEW.arac_id FOR NO KEY UPDATE;
+
+    IF EXISTS (
+        SELECT 1 FROM public.kiralamalar
+        WHERE arac_id = NEW.arac_id AND kiralama_durumu = 'AKTIF'
+    ) THEN
+        UPDATE public.araclar SET durum = 'KIRADA'
+        WHERE arac_id = NEW.arac_id AND durum IS DISTINCT FROM 'KIRADA';
+    ELSE
+        UPDATE public.araclar SET durum = 'MUSAIT'
+        WHERE arac_id = NEW.arac_id AND durum = 'KIRADA';
     END IF;
     RETURN NEW;
 END;
@@ -71,7 +87,7 @@ $$ LANGUAGE plpgsql;
 CREATE TRIGGER trg_kiralama_durum_degisimi
 AFTER INSERT OR UPDATE OF kiralama_durumu ON kiralamalar
 FOR EACH ROW
-EXECUTE FUNCTION fn_arac_durum_guncelle();
+EXECUTE FUNCTION public.fn_arac_durum_guncelle();
 
 -- 3. STORED PROCEDURE (Tarih çakışması kontrolü ve kiralama oluşturma)
 
@@ -120,8 +136,8 @@ $$;
 -- 4. ÖRNEK TEST VERİLERİ
 
 INSERT INTO kullanicilar (ad_soyad, email, sifre, telefon, ehliyet_no, rol) VALUES
-('Kübra Admin', 'admin@rentacar.com', '1234', '05551112233', 'B12345', 'ADMIN'),
-('Beyza Müşteri', 'beyza@mail.com', '1234', '05554445566', 'B67890', 'MUSTERI');
+('Kübra Admin', 'admin@rentacar.com', 'PAROLA_BELIRLENMEDI', '05551112233', 'B12345', 'ADMIN'),
+('Beyza Müşteri', 'beyza@mail.com', 'PAROLA_BELIRLENMEDI', '05554445566', 'B67890', 'MUSTERI');
 
 INSERT INTO subeler (sube_adi, sehir, adres) VALUES
 ('Esenboğa Havalimanı Şubesi', 'Ankara', 'Çubuk / Ankara'),
