@@ -12,6 +12,27 @@ public partial class LoginForm : Form
         // Düğmeye tıklanınca çalışacak metodu bağla.
         btnGiris.Click += BtnGiris_Click;
         btnKayitAc.Click += BtnKayitAc_Click;
+        Load += (_, _) => KimlikGorunumu.Kur(
+    this, txtEmail, txtSifre, btnGiris,
+    goz: button1, kayitBaglantisi: btnKayitAc);
+    }
+
+    // Windows 11 başlık çubuğu renkleri için DWM COLORREF alır.
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll", ExactSpelling = true)]
+    private static extern int DwmSetWindowAttribute(IntPtr pencere, int ozellik, in int deger, int boyut);
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) || SystemInformation.HighContrast)
+            return;
+
+        const int baslikRengi = 35;
+        const int baslikYaziRengi = 36;
+        int zemin = ColorTranslator.ToWin32(ArayuzTema.Grafit);
+        int metin = ColorTranslator.ToWin32(Color.White);
+        _ = DwmSetWindowAttribute(Handle, baslikRengi, in zemin, sizeof(int));
+        _ = DwmSetWindowAttribute(Handle, baslikYaziRengi, in metin, sizeof(int));
     }
 
     private void BtnKayitAc_Click(object? sender, EventArgs e)
@@ -75,4 +96,12 @@ public partial class LoginForm : Form
             MessageBox.Show("Veritabanına erişilemedi. Lütfen bağlantıyı kontrol et.");
         }
     }
+
+    private void button1_Click(object sender, EventArgs e)
+    {
+    
+        // Şifre gizliyse göster, görünüyorsa tekrar gizle.
+        txtSifre.UseSystemPasswordChar = !txtSifre.UseSystemPasswordChar;
+    
+}
 }

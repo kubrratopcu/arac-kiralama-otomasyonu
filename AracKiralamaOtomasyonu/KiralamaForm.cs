@@ -12,14 +12,56 @@ namespace AracKiralamaOtomasyonu
     {
         // Kiralama yapacak müşterinin kullanıcı numarasını tutuyoruz.
         private readonly int? kullaniciId;
+        private readonly int? baslangicAracId;
+        private readonly Label? seciliAracEtiketi;
+        private readonly Panel ozetFotografi = new() { Height = 138, Margin = new Padding(0, 0, 0, 12) };
+        private readonly Label ucretDokumu = FiloArayuzu.Etiket("");
+        private int? ozetAracId;
         // Tasarımcının formu açabilmesi için parametresiz kurucu kullanıyoruz.
         public KiralamaForm() : this(null)
         {
         }
 
-        public KiralamaForm(int? girisYapanKullaniciId)
+        public KiralamaForm(int? girisYapanKullaniciId) : this(girisYapanKullaniciId, null) { }
+
+        internal KiralamaForm(int? girisYapanKullaniciId, int? baslangicAracId)
         {
+            this.baslangicAracId = baslangicAracId;
             InitializeComponent();
+            dtpAlis.Format = dtpTeslim.Format = DateTimePickerFormat.Short;
+            dtpTeslim.Value = dtpAlis.Value.Date.AddDays(1);
+            label1.Text = "Araç";
+            label2.Text = "Alış şubesi";
+            label3.Text = "Teslim şubesi";
+            cmbArac.DropDownStyle = cmbAlisSubesi.DropDownStyle = cmbTeslimSubesi.DropDownStyle = ComboBoxStyle.DropDownList;
+            cmbArac.DropDownWidth = 330;
+            Control aracAlani = cmbArac;
+            if (baslangicAracId.HasValue)
+            {
+                seciliAracEtiketi = FiloArayuzu.Etiket("Araç yükleniyor…");
+                seciliAracEtiketi.Padding = new Padding(10, 7, 10, 7);
+                seciliAracEtiketi.Margin = Padding.Empty;
+                var sabitArac = new Panel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
+                cmbArac.Enabled = false;
+                cmbArac.Visible = false;
+                sabitArac.Controls.Add(cmbArac);
+                seciliAracEtiketi.Dock = DockStyle.Top;
+                sabitArac.Controls.Add(seciliAracEtiketi);
+                aracAlani = sabitArac;
+            }
+
+            var alanlar = ModulArayuzu.Alanlar(true, (label1, aracAlani), (label2, cmbAlisSubesi),
+                (label3, cmbTeslimSubesi), (label4, dtpAlis), (label5, dtpTeslim));
+            lblToplamUcret.AutoSize = true;
+            lblToplamUcret.ForeColor = ArayuzTema.VurguKoyu;
+            lblToplamUcret.Margin = new Padding(0, 4, 0, 10);
+            lblToplamUcret.Text = "Toplam ücret —";
+            ucretDokumu.ForeColor = ArayuzTema.Soluk;
+            ucretDokumu.Margin = new Padding(0, 0, 0, 4);
+            ucretDokumu.Text = "Fiyatı görmek için araç ve tarih seçin.";
+            ModulArayuzu.KiralamaKur(this, alanlar, ozetFotografi, ucretDokumu, lblToplamUcret,
+                ModulArayuzu.Islemler(btnKiralamaOlustu));
+            ozetFotografi.Controls.Add(new AracCizimi { Dock = DockStyle.Fill });
 
             // Giriş ekranından gelen müşteri numarasını saklıyoruz.
             kullaniciId = girisYapanKullaniciId;
@@ -30,6 +72,11 @@ namespace AracKiralamaOtomasyonu
             // Alış veya teslim tarihi değişince ücreti yeniden hesaplıyoruz.
             dtpAlis.ValueChanged += (sender, e) => UcretHesapla();
             dtpTeslim.ValueChanged += (sender, e) => UcretHesapla();
+            cmbAlisSubesi.SelectedIndexChanged += (_, _) =>
+            {
+                if (cmbTeslimSubesi.SelectedIndex < 0 && cmbAlisSubesi.SelectedValue is int subeId)
+                    cmbTeslimSubesi.SelectedValue = subeId;
+            };
         }
 
         private void KiralamaForm_Load(object sender, EventArgs e)
@@ -40,6 +87,8 @@ namespace AracKiralamaOtomasyonu
                 string aracSorgusu = """
         SELECT araclar.arac_id,
                araclar.gunluk_ucret,
+               araclar.sube_id,
+               araclar.gorsel_url,
                markalar.marka_adi || ' ' ||
                modeller.model_adi || ' - ' ||
                araclar.plaka AS arac_bilgisi
@@ -71,6 +120,25 @@ namespace AracKiralamaOtomasyonu
                 cmbTeslimSubesi.DisplayMember = "sube_adi";
                 cmbTeslimSubesi.ValueMember = "sube_id";
                 cmbTeslimSubesi.SelectedIndex = -1;
+
+                if (baslangicAracId is int aracId)
+                {
+                    cmbArac.SelectedValue = aracId;
+                    if (cmbArac.SelectedValue is int seciliId && seciliId == aracId
+                        && cmbArac.SelectedItem is DataRowView arac)
+                    {
+                        seciliAracEtiketi!.Text = (string)arac["arac_bilgisi"];
+                        if (arac["sube_id"] is int subeId)
+                            cmbAlisSubesi.SelectedValue = subeId;
+                        UcretHesapla();
+                    }
+                    else
+                    {
+                        btnKiralamaOlustu.Enabled = false;
+                        seciliAracEtiketi!.Text = "Bu araç artık müsait değil.";
+                        lblToplamUcret.Text = "Toplam ücret —";
+                    }
+                }
             }
             catch (Exception hata)
             {
@@ -112,17 +180,36 @@ namespace AracKiralamaOtomasyonu
                         @teslimSubesiId, @alisTarihi, @teslimTarihi)
                     """;
 
-                DbHelper.ExecuteNonQuery(
-                    sorgu,
-                    new Npgsql.NpgsqlParameter("kullaniciId", kullaniciId.Value),
-                    new Npgsql.NpgsqlParameter("aracId", Convert.ToInt32(cmbArac.SelectedValue)),
-                    new Npgsql.NpgsqlParameter("alisSubesiId", Convert.ToInt32(cmbAlisSubesi.SelectedValue)),
-                    new Npgsql.NpgsqlParameter("teslimSubesiId", Convert.ToInt32(cmbTeslimSubesi.SelectedValue)),
-                    new Npgsql.NpgsqlParameter("alisTarihi", NpgsqlTypes.NpgsqlDbType.Date) { Value = alisTarihi },
-                    new Npgsql.NpgsqlParameter("teslimTarihi", NpgsqlTypes.NpgsqlDbType.Date) { Value = teslimTarihi }
-                );
+                int seciliAracId = Convert.ToInt32(cmbArac.SelectedValue);
+                using var baglanti = DbHelper.GetConnection();
+                baglanti.Open();
+                using var islem = baglanti.BeginTransaction();
+                using (var musaitlik = new Npgsql.NpgsqlCommand(
+                    "SELECT 1 FROM public.araclar WHERE arac_id = @id AND durum = 'MUSAIT' FOR NO KEY UPDATE",
+                    baglanti, islem))
+                {
+                    musaitlik.Parameters.AddWithValue("id", seciliAracId);
+                    if (musaitlik.ExecuteScalar() is null)
+                    {
+                        btnKiralamaOlustu.Enabled = !baslangicAracId.HasValue;
+                        MessageBox.Show(this, "Bu araç artık müsait değil.");
+                        return;
+                    }
+                }
 
-                MessageBox.Show("Kiralama oluşturuldu ve onay bekliyor.");
+                using var komut = new Npgsql.NpgsqlCommand(sorgu, baglanti, islem);
+                komut.Parameters.AddWithValue("kullaniciId", kullaniciId.Value);
+                komut.Parameters.AddWithValue("aracId", seciliAracId);
+                komut.Parameters.AddWithValue("alisSubesiId", Convert.ToInt32(cmbAlisSubesi.SelectedValue));
+                komut.Parameters.AddWithValue("teslimSubesiId", Convert.ToInt32(cmbTeslimSubesi.SelectedValue));
+                komut.Parameters.AddWithValue("alisTarihi", NpgsqlTypes.NpgsqlDbType.Date, alisTarihi);
+                komut.Parameters.AddWithValue("teslimTarihi", NpgsqlTypes.NpgsqlDbType.Date, teslimTarihi);
+                komut.ExecuteNonQuery();
+                islem.Commit();
+
+                MessageBox.Show(this, "Kiralama oluşturuldu ve onay bekliyor.");
+                if (baslangicAracId.HasValue)
+                    DialogResult = DialogResult.OK;
             }
             catch (Exception hata)
             {
@@ -132,14 +219,14 @@ namespace AracKiralamaOtomasyonu
 
         private void UcretHesapla()
         {
-            // Önce başlangıç metnini gösteriyoruz.
-            lblToplamUcret.Text = "Toplam ücret: 0 TL";
-
-            // Bir araç seçilmemişse hesaplama yapmıyoruz.
-            if (cmbArac.SelectedItem is not System.Data.DataRowView secilenArac)
+            lblToplamUcret.Text = "Toplam ücret —";
+            ucretDokumu.Text = "Fiyatı görmek için araç ve tarih seçin.";
+            if (cmbArac.SelectedItem is not DataRowView secilenArac)
             {
+                OzetiGuncelle(null);
                 return;
             }
+            OzetiGuncelle(secilenArac.Row);
 
             // Teslim tarihi alış tarihinden sonra olmalı.
             DateTime alisTarihi = dtpAlis.Value.Date;
@@ -147,14 +234,14 @@ namespace AracKiralamaOtomasyonu
 
             if (teslimTarihi <= alisTarihi)
             {
-                lblToplamUcret.Text = "Teslim tarihi alış tarihinden sonra olmalı.";
+                ucretDokumu.Text = "Teslim tarihi alış tarihinden sonra olmalı.";
                 return;
             }
 
             // Seçilen aracın günlük ücretini alıyoruz.
             if (secilenArac["gunluk_ucret"] == DBNull.Value)
             {
-                lblToplamUcret.Text = "Bu aracın günlük ücreti bulunamadı.";
+                ucretDokumu.Text = "Bu aracın günlük ücreti bulunamadı.";
                 return;
             }
 
@@ -165,7 +252,20 @@ namespace AracKiralamaOtomasyonu
             decimal toplamUcret = gunSayisi * gunlukUcret;
 
             // Sonucu ekranda gösteriyoruz.
-            lblToplamUcret.Text = $"Toplam ücret: {toplamUcret:N2} TL";
+            ucretDokumu.Text = $"{gunSayisi} gün × {gunlukUcret:N2} ₺";
+            lblToplamUcret.Text = $"Toplam ücret: {toplamUcret:N2} ₺";
+        }
+
+        private void OzetiGuncelle(DataRow? arac)
+        {
+            int? aracId = arac?.Field<int>("arac_id");
+            if (ozetAracId == aracId) return;
+            ozetAracId = aracId;
+            foreach (Control eski in ozetFotografi.Controls.Cast<Control>().ToArray())
+                eski.Dispose();
+            Control gorsel = arac is null ? new AracCizimi() : new AracGorseli(AracKartlari.GorselAdresi(arac), kapla: true);
+            gorsel.Dock = DockStyle.Fill;
+            ozetFotografi.Controls.Add(gorsel);
         }
     }
 }

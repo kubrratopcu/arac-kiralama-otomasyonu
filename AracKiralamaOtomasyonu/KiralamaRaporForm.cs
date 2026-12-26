@@ -13,6 +13,9 @@ namespace AracKiralamaOtomasyonu
         public KiralamaRaporForm()
         {
             InitializeComponent();
+            var alanlar = ModulArayuzu.Alanlar((label1, cmbRapor));
+            ModulArayuzu.Kur(this, "Kiralama raporları", "Gelir, araç ve müşteri raporlarından birini seçin.",
+                alanlar, ModulArayuzu.Islemler(btnRaporGoster), dgvRapor);
         }
 
         private void button1_Click(object sender, EventArgs e)

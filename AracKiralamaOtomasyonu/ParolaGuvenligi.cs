@@ -4,6 +4,7 @@ namespace AracKiralamaOtomasyonu;
 
 internal static class ParolaGuvenligi
 {
+    internal const int EnAzKarakterSayisi = 8;
     private const string Surum = "v1";
     private const int TekrarSayisi = 600_000;
     private const int TuzBoyutu = 16;

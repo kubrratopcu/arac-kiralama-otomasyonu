@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -15,6 +15,7 @@
   <!-- İç içe gelen bağımsız proje, ana projenin kaynak dosyalarıyla birlikte derlenmez. -->
   <ItemGroup>
     <Compile Remove="AracKiralamaOtomasyonu\**\*.cs" />
+    <EmbeddedResource Remove="AracKiralamaOtomasyonu\**\*.resx" />
   </ItemGroup>
 
   <!-- Yerel bağlantı dosyası derlenmiş uygulamanın yanına kopyalanır; Git tarafından yok sayılır. -->
@@ -22,6 +23,11 @@
     <None Update="db-connection.local.txt">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="AracFotograflari\*.jpg;AracFotograflari\KAYNAKLAR.md"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

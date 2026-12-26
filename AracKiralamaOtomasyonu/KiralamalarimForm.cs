@@ -22,6 +22,8 @@ namespace AracKiralamaOtomasyonu
         public KiralamalarimForm(int? girisYapanKullaniciId)
         {
             InitializeComponent();
+            ModulArayuzu.Kur(this, "Kiralamalarım", "Taleplerinizi takip edin ve bekleyen kiralamaları yönetin.",
+                null, ModulArayuzu.Islemler(btnKiralamalariListele, btnKiralamaIptal), dgvKiralamalarim);
             kullaniciId = girisYapanKullaniciId;
         }
 

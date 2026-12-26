@@ -13,6 +13,9 @@ namespace AracKiralamaOtomasyonu
         public MarkaForm()
         {
             InitializeComponent();
+            var alanlar = ModulArayuzu.Alanlar((lblMarkaAdi, txtMarkaAdi));
+            ModulArayuzu.Kur(this, "Marka yönetimi", "Marka ekleyin veya tablodan bir kayıt seçip düzenleyin.",
+                alanlar, ModulArayuzu.Islemler(btnMarkaEkle, btnMarkaListele, btnMarkaGuncelle, btnMarkaSil), dgvMarkalar);
         }
 
         private void btnMarkaListele_Click(object sender, EventArgs e)

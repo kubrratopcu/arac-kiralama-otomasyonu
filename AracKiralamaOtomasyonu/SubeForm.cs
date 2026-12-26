@@ -6,6 +6,9 @@ public partial class SubeForm : Form
     public SubeForm()
     {
         InitializeComponent();
+        var alanlar = ModulArayuzu.Alanlar((lblSubeAdi, txtSubeAdi), (lblSehir, txtSehir), (lblAdres, txtAdres));
+        ModulArayuzu.Kur(this, "Şube yönetimi", "Şubeleri ekleyin, listeleyin veya güncelleyin.",
+            alanlar, ModulArayuzu.Islemler(btnEkle, btnListele, btnGuncelle, btnSil), dgvSubeler);
     }
 
     private void textBox1_TextChanged(object sender, EventArgs e)

@@ -14,6 +14,10 @@ namespace AracKiralamaOtomasyonu
         public ModelForm()
         {
             InitializeComponent();
+            var alanlar = ModulArayuzu.Alanlar((label1, cmbMarka), (label2, txtModelAdi),
+                (label3, cmbKasaTipi), (label4, cmbYakitTipi), (label5, cmbVitesTipi));
+            ModulArayuzu.Kur(this, "Model yönetimi", "Filo modellerini ve teknik özelliklerini düzenleyin.",
+                alanlar, ModulArayuzu.Islemler(btnModelEkle, btnModelListele, btnModelGuncelle, btnModelSil), dgvModeller);
         }
 
         private void btnModelListele_Click(object sender, EventArgs e)

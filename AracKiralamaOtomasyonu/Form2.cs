@@ -13,6 +13,9 @@ namespace AracKiralamaOtomasyonu
         public Form2()
         {
             InitializeComponent();
+            Load += (_, _) => KimlikGorunumu.Kur(
+    this, textBox3, textBox2, button1,
+    adSoyad: textBox4, sifreTekrar: textBox1);
         }
 
         private void label1_Click(object sender, EventArgs e)
@@ -43,9 +46,9 @@ namespace AracKiralamaOtomasyonu
                 return;
             }
 
-            if (sifre.Length < 12 || sifre != sifreTekrar)
+            if (sifre.Length < ParolaGuvenligi.EnAzKarakterSayisi || sifre != sifreTekrar)
             {
-                MessageBox.Show("Şifre en az 12 karakter olmalı ve iki şifre eşleşmeli.");
+                MessageBox.Show($"Şifre en az {ParolaGuvenligi.EnAzKarakterSayisi} karakter olmalı ve iki şifre eşleşmeli.");
                 return;
             }
 
@@ -79,6 +82,11 @@ namespace AracKiralamaOtomasyonu
             {
                 MessageBox.Show("Kayıt yapılamadı. Veritabanı bağlantısını kontrol et.");
             }
+
+        }
+
+        private void textBox2_TextChanged(object sender, EventArgs e)
+        {
 
         }
     }

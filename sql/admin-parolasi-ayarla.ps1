@@ -13,11 +13,11 @@ if (-not (Test-Path -LiteralPath $psqlYolu)) {
     throw 'psql.exe bulunamadı. PostgreSQL bin klasörünü PATH listesine ekleyin.'
 }
 
-$gizli = Read-Host 'Örnek admin için yeni parola (en az 12 karakter)' -AsSecureString
+$gizli = Read-Host 'Örnek admin için yeni parola (en az 8 karakter)' -AsSecureString
 $onay = Read-Host 'Yeni parolayı tekrar girin' -AsSecureString
 $parola = [System.Net.NetworkCredential]::new('', $gizli).Password
-if ($parola.Length -lt 12 -or $parola -cne [System.Net.NetworkCredential]::new('', $onay).Password) {
-    throw 'Parola en az 12 karakter olmalı ve iki giriş eşleşmeli.'
+if ($parola.Length -lt 8 -or $parola -cne [System.Net.NetworkCredential]::new('', $onay).Password) {
+    throw 'Parola en az 8 karakter olmalı ve iki giriş eşleşmeli.'
 }
 $tuz = [System.Security.Cryptography.RandomNumberGenerator]::GetBytes(16)
 $ozet = [System.Security.Cryptography.Rfc2898DeriveBytes]::Pbkdf2(

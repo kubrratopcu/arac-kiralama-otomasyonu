@@ -13,6 +13,8 @@ namespace AracKiralamaOtomasyonu
         public YoneticiKiralamaForm()
         {
             InitializeComponent();
+            ModulArayuzu.Kur(this, "Kiralama ve teslim", "Bir kayıt seçerek aracı teslim edin veya geri alın.",
+                null, ModulArayuzu.Islemler(btnTeslimEt, btnTeslimAl, btnListele), dgvKiralamalar);
         }
 
         private void btnListele_Click(object sender, EventArgs e)
