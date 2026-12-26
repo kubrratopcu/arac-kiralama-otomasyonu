@@ -40,6 +40,7 @@ namespace AracKiralamaOtomasyonu
             return localConnectionString;
         }
 
+
         // Veritabanı ile aramızda yeni bir bağlantı köprüsü kuran temel metot
         public static NpgsqlConnection GetConnection()
         {

@@ -62,7 +62,14 @@ BEGIN
     IF NEW.kiralama_durumu = 'AKTIF' THEN
         UPDATE araclar SET durum = 'KIRADA' WHERE arac_id = NEW.arac_id;
     ELSIF NEW.kiralama_durumu IN ('TAMAMLANDI', 'IPTAL') THEN
-        UPDATE araclar SET durum = 'MUSAIT' WHERE arac_id = NEW.arac_id;
+        IF EXISTS (
+            SELECT 1 FROM kiralamalar
+            WHERE arac_id = NEW.arac_id AND kiralama_durumu = 'AKTIF'
+        ) THEN
+            UPDATE araclar SET durum = 'KIRADA' WHERE arac_id = NEW.arac_id;
+        ELSE
+            UPDATE araclar SET durum = 'MUSAIT' WHERE arac_id = NEW.arac_id;
+        END IF;
     END IF;
     RETURN NEW;
 END;
