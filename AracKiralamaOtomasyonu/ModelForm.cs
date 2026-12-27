@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
@@ -11,79 +11,181 @@ namespace AracKiralamaOtomasyonu
 {
     public partial class ModelForm : Form
     {
+        private DataTable? modeller;
+        private DataTable? markalar;
+        private int? seciliModelId;
+        private bool secimYukleniyor;
+        private bool yeniModelGiriliyor;
+        private readonly TextBox yeniModelAdi = new() { MaxLength = 50, Dock = DockStyle.Fill, AccessibleName = "Yeni model adı" };
+        private readonly Button yeni = new() { Text = "Yeni model" };
+
         public ModelForm()
         {
             InitializeComponent();
-            var alanlar = ModulArayuzu.Alanlar((label1, cmbMarka), (label2, txtModelAdi),
+            cmbMarka.DropDownStyle = cmbKasaTipi.DropDownStyle = cmbYakitTipi.DropDownStyle =
+                cmbVitesTipi.DropDownStyle = ComboBoxStyle.DropDownList;
+            cmbModelAdi.DropDownStyle = ComboBoxStyle.DropDownList;
+            cmbModelAdi.MaxDropDownItems = 12;
+            cmbKasaTipi.Items.AddRange(["SUV", "Sedan", "Hatchback"]);
+            cmbYakitTipi.Items.AddRange(["Benzin", "Dizel", "Hibrit", "Elektrik"]);
+            cmbVitesTipi.Items.AddRange(["Otomatik", "Manuel"]);
+            btnModelListele.Text = "Yenile";
+            var modelAlani = new Panel { Height = cmbModelAdi.PreferredHeight };
+            cmbModelAdi.Dock = DockStyle.Fill;
+            cmbModelAdi.AccessibleName = "Model adı";
+            modelAlani.Controls.Add(cmbModelAdi);
+            modelAlani.Controls.Add(yeniModelAdi);
+            void ModelAlaniBoyutlandir() =>
+                modelAlani.Height = Math.Max(cmbModelAdi.PreferredHeight, yeniModelAdi.PreferredHeight);
+            cmbModelAdi.FontChanged += (_, _) => ModelAlaniBoyutlandir();
+            Shown += (_, _) => ModelAlaniBoyutlandir();
+            DpiChanged += (_, _) => ModelAlaniBoyutlandir();
+            yeni.Click += (_, _) =>
+            {
+                if (yeniModelGiriliyor) MarkaModelleriniGoster();
+                else if (cmbMarka.SelectedValue is int)
+                {
+                    YeniModelModu(true);
+                    SecimiTemizle();
+                    yeniModelAdi.Focus();
+                }
+            };
+            var alanlar = ModulArayuzu.Alanlar((label1, cmbMarka), (label2, modelAlani),
                 (label3, cmbKasaTipi), (label4, cmbYakitTipi), (label5, cmbVitesTipi));
-            ModulArayuzu.Kur(this, "Model yönetimi", "Filo modellerini ve teknik özelliklerini düzenleyin.",
-                alanlar, ModulArayuzu.Islemler(btnModelEkle, btnModelListele, btnModelGuncelle, btnModelSil), dgvModeller);
+            ModulArayuzu.Kur(this, "Model yönetimi", "Kayıtlı modelleri görmek için marka seçin.",
+                alanlar, ModulArayuzu.Islemler(btnModelGuncelle, yeni, btnModelEkle, btnModelSil, btnModelListele), dgvModeller);
+            YeniModelModu(false);
+
+            cmbMarka.SelectedIndexChanged += (_, _) =>
+            {
+                if (secimYukleniyor) return;
+                MarkaModelleriniGoster();
+            };
+            cmbModelAdi.SelectionChangeCommitted += (_, _) =>
+            {
+                if (cmbModelAdi.SelectedItem is DataRowView secili) ModeliSec(secili.Row);
+            };
+            dgvModeller.DataBindingComplete += (_, _) =>
+            {
+                if (dgvModeller.Columns["model_id"] is { } modelId) modelId.Visible = false;
+                if (dgvModeller.Columns["marka_id"] is { } markaId) markaId.Visible = false;
+            };
+            Disposed += (_, _) =>
+            {
+                modeller?.Dispose();
+                markalar?.Dispose();
+            };
+            SecimiTemizle();
         }
 
-        private void btnModelListele_Click(object sender, EventArgs e)
+        private void ModelForm_Load(object sender, EventArgs e) => FiloArayuzu.Islem(this, () =>
         {
-            // Modelleri bağlı oldukları markaların adlarıyla birlikte getiriyoruz.
-            string sorgu = """
-    SELECT modeller.model_id,
-           markalar.marka_adi,
-           modeller.model_adi,
-           modeller.kasa_tipi,
-           modeller.yakit_tipi,
-           modeller.vites_tipi
-    FROM modeller
-    LEFT JOIN markalar ON modeller.marka_id = markalar.marka_id
-    ORDER BY markalar.marka_adi, modeller.model_adi
-    """;
+            markalar = FiloVeri.Markalar();
+            FiloArayuzu.Bagla(cmbMarka, markalar);
+            cmbMarka.SelectedIndex = -1;
+            ListeyiYukle();
+        });
 
-            // Gelen kayıtları ekrandaki tabloya aktarıyoruz.
-            dgvModeller.DataSource = DbHelper.GetDataTable(sorgu);
+        private void btnModelListele_Click(object sender, EventArgs e) => FiloArayuzu.Islem(this, ListeyiYukle);
+
+        private void ListeyiYukle()
+        {
+            var veri = DbHelper.GetDataTable("""
+                SELECT m.model_id, m.marka_id, b.marka_adi, m.model_adi, m.kasa_tipi, m.yakit_tipi, m.vites_tipi
+                FROM public.modeller m LEFT JOIN public.markalar b USING (marka_id)
+                ORDER BY b.marka_adi, m.model_adi, m.model_id
+                """);
+            var eski = modeller;
+            modeller = veri;
+            dgvModeller.DataSource = veri;
+            MarkaModelleriniGoster();
+            eski?.Dispose();
         }
 
-        private void ModelForm_Load(object sender, EventArgs e)
+        private void MarkaModelleriniGoster()
         {
+            YeniModelModu(false);
+            ModelSecenekleriniYukle();
+            SecimiTemizle();
+            if (cmbModelAdi.Items.Count == 0) return;
+            cmbModelAdi.SelectedIndex = 0;
+            if (cmbModelAdi.SelectedItem is DataRowView model) ModeliSec(model.Row);
+        }
+
+        private void YeniModelModu(bool etkin)
+        {
+            yeniModelGiriliyor = etkin;
+            yeniModelAdi.Visible = etkin;
+            cmbModelAdi.Visible = !etkin;
+            label2.Text = etkin ? "Yeni model adı" : "Model adı";
+            yeni.Text = etkin ? "Vazgeç" : "Yeni model";
+        }
+
+        private void ModelSecenekleriniYukle()
+        {
+            cmbModelAdi.DataSource = null;
+            cmbModelAdi.Enabled = false;
+            if (modeller is null || cmbMarka.SelectedValue is not int markaId) return;
+            cmbModelAdi.DisplayMember = "model_adi";
+            cmbModelAdi.ValueMember = "model_id";
+            cmbModelAdi.DataSource = new DataView(modeller) { RowFilter = $"marka_id = {markaId}" };
+            cmbModelAdi.Enabled = cmbModelAdi.Items.Count > 0;
+        }
+
+        private void SecimiTemizle()
+        {
+            seciliModelId = null;
+            cmbModelAdi.SelectedIndex = -1;
+            yeniModelAdi.Clear();
+            cmbKasaTipi.SelectedIndex = cmbYakitTipi.SelectedIndex = cmbVitesTipi.SelectedIndex = -1;
+            dgvModeller.ClearSelection();
+            EylemleriGuncelle();
+        }
+
+        private void EylemleriGuncelle()
+        {
+            yeni.Enabled = cmbMarka.SelectedValue is int;
+            btnModelEkle.Enabled = yeni.Enabled && yeniModelGiriliyor;
+            btnModelGuncelle.Enabled = btnModelSil.Enabled = seciliModelId.HasValue;
+        }
+
+        private void ModeliSec(DataRow satir)
+        {
+            secimYukleniyor = true;
             try
             {
-                // Markaları veritabanından getiriyoruz.
-                cmbMarka.DataSource = DbHelper.GetDataTable(
-                    "SELECT marka_id, marka_adi FROM markalar ORDER BY marka_adi"
-                );
-
-                // Kullanıcı marka adını görür, program marka numarasını kullanır.
-                cmbMarka.DisplayMember = "marka_adi";
-                cmbMarka.ValueMember = "marka_id";
-
-                // Başlangıçta kullanıcıdan marka seçmesini istiyoruz.
-                cmbMarka.SelectedIndex = -1;
-
-                // Kasa tipi seçeneklerini ekliyoruz.
-                cmbKasaTipi.Items.AddRange(new object[]
+                int? markaId = satir.Field<int?>("marka_id");
+                if (!Equals(cmbMarka.SelectedValue, markaId))
                 {
-        "SUV", "Sedan", "Hatchback"
-                });
+                    if (markaId.HasValue) cmbMarka.SelectedValue = markaId.Value;
+                    else cmbMarka.SelectedIndex = -1;
+                    ModelSecenekleriniYukle();
+                }
 
-                // Yakıt tipi seçeneklerini ekliyoruz.
-                cmbYakitTipi.Items.AddRange(new object[]
-                {
-        "Benzin", "Dizel", "Hibrit", "Elektrik"
-                });
-
-                // Vites tipi seçeneklerini ekliyoruz.
-                cmbVitesTipi.Items.AddRange(new object[]
-                {
-        "Otomatik", "Manuel"
-                });
+                YeniModelModu(false);
+                seciliModelId = satir.Field<int>("model_id");
+                if (cmbModelAdi.DataSource is not null) cmbModelAdi.SelectedValue = seciliModelId.Value;
+                OzelligiSec(cmbKasaTipi, satir.Field<string>("kasa_tipi"));
+                OzelligiSec(cmbYakitTipi, satir.Field<string>("yakit_tipi"));
+                OzelligiSec(cmbVitesTipi, satir.Field<string>("vites_tipi"));
+                foreach (DataGridViewRow kayit in dgvModeller.Rows)
+                    kayit.Selected = kayit.DataBoundItem is DataRowView gorunum && ReferenceEquals(satir, gorunum.Row);
+                EylemleriGuncelle();
             }
-            catch (Exception hata)
-            {
-                MessageBox.Show("Markalar yüklenemedi: " + hata.Message);
-            }
+            finally { secimYukleniyor = false; }
+        }
+
+        private static void OzelligiSec(ComboBox kutu, string? deger)
+        {
+            if (deger is not null && !kutu.Items.Contains(deger)) kutu.Items.Add(deger);
+            kutu.SelectedItem = deger;
         }
 
         private void btnModelEkle_Click(object sender, EventArgs e)
         {
-            // Model adı ve bütün seçimler doldurulmuş mu kontrol ediyoruz.
+            if (!yeniModelGiriliyor) return;
             if (cmbMarka.SelectedValue == null ||
-                string.IsNullOrWhiteSpace(txtModelAdi.Text) ||
+                string.IsNullOrWhiteSpace(yeniModelAdi.Text) ||
                 cmbKasaTipi.SelectedItem == null ||
                 cmbYakitTipi.SelectedItem == null ||
                 cmbVitesTipi.SelectedItem == null)
@@ -94,7 +196,7 @@ namespace AracKiralamaOtomasyonu
 
             // Seçilen ve yazılan bilgileri alıyoruz.
             int markaId = Convert.ToInt32(cmbMarka.SelectedValue);
-            string modelAdi = txtModelAdi.Text.Trim();
+            string modelAdi = yeniModelAdi.Text.Trim();
             string kasaTipi = cmbKasaTipi.SelectedItem.ToString()!;
             string yakitTipi = cmbYakitTipi.SelectedItem.ToString()!;
             string vitesTipi = cmbVitesTipi.SelectedItem.ToString()!;
@@ -120,8 +222,7 @@ namespace AracKiralamaOtomasyonu
 
                 MessageBox.Show("Model başarıyla eklendi.");
 
-                // Yeni giriş için model adı kutusunu temizliyoruz.
-                txtModelAdi.Clear();
+                ListeyiYukle();
             }
             catch (Exception hata)
             {
@@ -131,46 +232,16 @@ namespace AracKiralamaOtomasyonu
 
         private void dgvModeller_CellClick(object sender, DataGridViewCellEventArgs e)
         {
-            // Başlık satırına veya yeni kayıt satırına tıklanırsa işlem yapmıyoruz.
-            if (e.RowIndex < 0 || dgvModeller.Rows[e.RowIndex].IsNewRow)
-            {
-                return;
-            }
-
-            // Tıklanan satırı alıyoruz.
-            DataGridViewRow satir = dgvModeller.Rows[e.RowIndex];
-
-            // Model bilgilerini ilgili kutulara yerleştiriyoruz.
-            txtModelAdi.Text = satir.Cells["model_adi"].Value?.ToString() ?? "";
-
-            cmbMarka.SelectedIndex = cmbMarka.FindStringExact(
-                satir.Cells["marka_adi"].Value?.ToString() ?? "");
-
-            cmbKasaTipi.SelectedItem =
-                satir.Cells["kasa_tipi"].Value?.ToString();
-
-            cmbYakitTipi.SelectedItem =
-                satir.Cells["yakit_tipi"].Value?.ToString();
-
-            cmbVitesTipi.SelectedItem =
-                satir.Cells["vites_tipi"].Value?.ToString();
+            if (e.RowIndex >= 0 && dgvModeller.Rows[e.RowIndex].DataBoundItem is DataRowView secili)
+                ModeliSec(secili.Row);
         }
 
         private void btnModelGuncelle_Click(object sender, EventArgs e)
         {
-            // Güncellenecek geçerli bir model seçilip seçilmediğini kontrol ediyoruz.
-            if (dgvModeller.CurrentRow == null ||
-                dgvModeller.CurrentRow.IsNewRow ||
-                dgvModeller.CurrentRow.Cells["model_id"].Value == null ||
-                dgvModeller.CurrentRow.Cells["model_id"].Value == DBNull.Value)
-            {
-                MessageBox.Show("Lütfen tablodan bir model seçin.");
-                return;
-            }
+            if (seciliModelId is not int modelId) return;
 
             // Gerekli bilgilerin doldurulup doldurulmadığını kontrol ediyoruz.
             if (cmbMarka.SelectedValue == null ||
-                string.IsNullOrWhiteSpace(txtModelAdi.Text) ||
                 cmbKasaTipi.SelectedItem == null ||
                 cmbYakitTipi.SelectedItem == null ||
                 cmbVitesTipi.SelectedItem == null)
@@ -179,12 +250,6 @@ namespace AracKiralamaOtomasyonu
                 return;
             }
 
-            // Seçilen modelin numarasını ve formdaki bilgileri alıyoruz.
-            int modelId = Convert.ToInt32(
-                dgvModeller.CurrentRow.Cells["model_id"].Value);
-
-            int markaId = Convert.ToInt32(cmbMarka.SelectedValue);
-            string modelAdi = txtModelAdi.Text.Trim();
             string kasaTipi = cmbKasaTipi.SelectedItem.ToString()!;
             string yakitTipi = cmbYakitTipi.SelectedItem.ToString()!;
             string vitesTipi = cmbVitesTipi.SelectedItem.ToString()!;
@@ -194,9 +259,7 @@ namespace AracKiralamaOtomasyonu
                 // Sadece seçilen modelin bilgilerini güncelliyoruz.
                 string sorgu = """
         UPDATE modeller
-        SET marka_id = @markaId,
-            model_adi = @modelAdi,
-            kasa_tipi = @kasaTipi,
+        SET kasa_tipi = @kasaTipi,
             yakit_tipi = @yakitTipi,
             vites_tipi = @vitesTipi
         WHERE model_id = @modelId
@@ -204,8 +267,6 @@ namespace AracKiralamaOtomasyonu
 
                 int etkilenenSatir = DbHelper.ExecuteNonQuery(
                     sorgu,
-                    new NpgsqlParameter("markaId", markaId),
-                    new NpgsqlParameter("modelAdi", modelAdi),
                     new NpgsqlParameter("kasaTipi", kasaTipi),
                     new NpgsqlParameter("yakitTipi", yakitTipi),
                     new NpgsqlParameter("vitesTipi", vitesTipi),
@@ -219,6 +280,7 @@ namespace AracKiralamaOtomasyonu
                 }
 
                 MessageBox.Show("Model güncellendi.");
+                ListeyiYukle();
             }
             catch (Exception hata)
             {
@@ -228,22 +290,9 @@ namespace AracKiralamaOtomasyonu
 
         private void button1_Click(object sender, EventArgs e)
         {
-            // Tabloda geçerli bir model seçilip seçilmediğini kontrol ediyoruz.
-            if (dgvModeller.CurrentRow == null ||
-                dgvModeller.CurrentRow.IsNewRow ||
-                dgvModeller.CurrentRow.Cells["model_id"].Value == null ||
-                dgvModeller.CurrentRow.Cells["model_id"].Value == DBNull.Value)
-            {
-                MessageBox.Show("Lütfen tablodan silinecek modeli seçin.");
-                return;
-            }
-
-            // Seçilen modelin numarasını ve adını alıyoruz.
-            int modelId = Convert.ToInt32(
-                dgvModeller.CurrentRow.Cells["model_id"].Value);
-
-            string modelAdi = dgvModeller.CurrentRow.Cells["model_adi"]
-                .Value?.ToString() ?? "";
+            if (seciliModelId is not int modelId) return;
+            string modelAdi = modeller!.AsEnumerable().FirstOrDefault(s => s.Field<int>("model_id") == modelId)
+                ?.Field<string>("model_adi") ?? "Seçili model";
 
             // Silme işleminden önce kullanıcıya soruyoruz.
             DialogResult onay = MessageBox.Show(
@@ -285,6 +334,7 @@ namespace AracKiralamaOtomasyonu
                 }
 
                 MessageBox.Show("Model silindi.");
+                ListeyiYukle();
             }
             catch (Exception hata)
             {

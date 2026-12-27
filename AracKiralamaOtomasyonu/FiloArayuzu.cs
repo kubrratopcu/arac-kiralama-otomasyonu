@@ -20,7 +20,7 @@ internal static class FiloArayuzu
 
     internal static Button Dugme(string yazi, Action islem, bool vurgu = false)
     {
-        var dugme = new Button { Text = yazi, AutoSize = true, MinimumSize = new Size(104, 36), Padding = new Padding(8, 0, 8, 0) };
+        var dugme = new Button { Text = yazi, AutoSize = true, MinimumSize = new Size(104, 40), Padding = new Padding(8, 0, 8, 0) };
         ArayuzTema.Dugme(dugme, vurgu);
         dugme.Click += (_, _) => islem();
         return dugme;
@@ -62,16 +62,16 @@ internal static class FiloArayuzu
         tablo.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
         tablo.EnableHeadersVisualStyles = false;
         tablo.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
-        tablo.ColumnHeadersHeight = 42;
-        tablo.RowTemplate.Height = 34;
+        tablo.ColumnHeadersHeight = 46;
+        tablo.RowTemplate.Height = 42;
         tablo.ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle
         {
-            BackColor = ArayuzTema.NotrYuzey, ForeColor = ArayuzTema.Metin, Padding = new Padding(8, 0, 4, 0),
+            BackColor = ArayuzTema.NotrYuzey, ForeColor = ArayuzTema.VurguKoyu, Padding = new Padding(10, 0, 4, 0),
             SelectionBackColor = ArayuzTema.NotrYuzey, SelectionForeColor = ArayuzTema.Metin
         };
         tablo.DefaultCellStyle = new DataGridViewCellStyle
         {
-            BackColor = Color.White, ForeColor = ArayuzTema.Metin, Padding = new Padding(8, 0, 4, 0),
+            BackColor = Color.White, ForeColor = ArayuzTema.Metin, Padding = new Padding(10, 0, 4, 0),
             SelectionBackColor = ArayuzTema.SecimZemini, SelectionForeColor = ArayuzTema.Metin
         };
         tablo.AlternatingRowsDefaultCellStyle = new DataGridViewCellStyle { BackColor = ArayuzTema.Zemin };
@@ -107,12 +107,9 @@ internal static class FiloArayuzu
 internal sealed class AnaPanel : Form
 {
     private readonly Label[] sayilar = new Label[4];
-    private readonly FlowLayoutPanel aracKartlari = new()
-    {
-        Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-        FlowDirection = FlowDirection.LeftToRight, Margin = Padding.Empty
-    };
     private readonly Label ozetDurumu = FiloArayuzu.Etiket("");
+    private bool ozetYukleniyor;
+    private bool ozetYenilemeBekliyor;
     private readonly (Label Ad, Label Adet)[] subeSatirlari = new (Label, Label)[3];
     private readonly (Label Ad, Label Adet)[] markaSatirlari = new (Label, Label)[3];
 
@@ -125,9 +122,12 @@ internal sealed class AnaPanel : Form
         govde.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         govde.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
-        var ust = DikeyAkis();
-        ust.AutoSize = true;
-        ust.Dock = DockStyle.Fill;
+        var ust = new YuzeyKarti
+        {
+            Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, BackColor = Color.White,
+            Padding = new Padding(18, 8, 18, 12), Margin = new Padding(0, 0, 0, 14)
+        };
+        ust.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         var baslik = FiloArayuzu.Etiket(admin ? "Filo genel bakış" : "Araç kiralama", true);
         baslik.Font = new Font("Segoe UI Semibold", 27);
         ust.Controls.Add(baslik);
@@ -138,28 +138,32 @@ internal sealed class AnaPanel : Form
         govde.Controls.Add(ust, 0, 0);
         govde.Controls.Add(admin ? AdminIcerigi() : MusteriIcerigi(oturum.KullaniciId), 0, 1);
 
-        var kenar = new Panel { Dock = DockStyle.Left, Width = 204, BackColor = Color.White, Padding = new Padding(16) };
+        var kenar = new Panel { Dock = DockStyle.Left, Width = 224, BackColor = ArayuzTema.Grafit, Padding = new Padding(16) };
         var menu = new TableLayoutPanel
         {
             AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
             Dock = DockStyle.Top, ColumnCount = 1, Padding = new Padding(4, 7, 4, 0)
         };
         var marka = FiloArayuzu.Etiket("Araç Kiralama", true);
-        marka.ForeColor = ArayuzTema.Metin;
+        marka.ForeColor = Color.White;
         marka.Font = new Font("Segoe UI Semibold", 15);
+        menu.Controls.Add(new Panel
+        {
+            BackColor = ArayuzTema.VurguZemini, Size = new Size(LogicalToDeviceUnits(38), LogicalToDeviceUnits(4)),
+            Margin = new Padding(3, 6, 0, 5)
+        });
         menu.Controls.Add(marka);
         var rol = FiloArayuzu.Etiket(admin ? "Yönetim paneli" : "Müşteri paneli");
-        rol.ForeColor = ArayuzTema.Soluk;
+        rol.ForeColor = ArayuzTema.KoyuPanelMetni;
         rol.Margin = new Padding(3, 0, 0, 24);
         menu.Controls.Add(rol);
         if (admin)
         {
+            menu.Controls.Add(MenuDugmesi("Araç yönetimi", AracListesiniAc, true));
+            menu.Controls.Add(MenuDugmesi("Kiralama ve teslim", () => Ac(new YoneticiKiralamaForm())));
+            menu.Controls.Add(MenuDugmesi("Şube yönetimi", () => Ac(new SubeForm())));
             menu.Controls.Add(MenuDugmesi("Marka yönetimi", () => Ac(new MarkaYonetimi())));
             menu.Controls.Add(MenuDugmesi("Model yönetimi", () => Ac(new ModelForm())));
-            menu.Controls.Add(MenuDugmesi("Şube yönetimi", () => Ac(new SubeForm())));
-            menu.Controls.Add(MenuDugmesi("Araç yönetimi", () => Ac(new AracYonetimi())));
-            menu.Controls.Add(MenuDugmesi("Kiralama ve teslim", () => Ac(new YoneticiKiralamaForm()), true));
-            menu.Controls.Add(MenuDugmesi("Kiralama raporları", () => Ac(new KiralamaRaporForm())));
             menu.Controls.Add(MenuDugmesi("Filo raporları", () => Ac(new FiloRaporlari())));
             Shown += (_, _) => OzetYenile();
         }
@@ -171,7 +175,7 @@ internal sealed class AnaPanel : Form
         }
         var cikis = MenuDugmesi("Oturumu kapat", Close);
         cikis.Dock = DockStyle.Bottom;
-        var kaydirilabilirMenu = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+        var kaydirilabilirMenu = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = ArayuzTema.Grafit };
         kaydirilabilirMenu.Controls.Add(menu);
         kenar.Controls.Add(kaydirilabilirMenu);
         kenar.Controls.Add(cikis);
@@ -181,7 +185,7 @@ internal sealed class AnaPanel : Form
                 .Max(oge => oge.GetPreferredSize(Size.Empty).Width + oge.Margin.Horizontal);
             int cikisGenisligi = cikis.GetPreferredSize(Size.Empty).Width;
             int icerikGenisligi = Math.Max(menuGenisligi + menu.Padding.Horizontal, cikisGenisligi);
-            kenar.Width = Math.Max(204, icerikGenisligi + kenar.Padding.Horizontal + SystemInformation.VerticalScrollBarWidth);
+            kenar.Width = Math.Max(LogicalToDeviceUnits(200), icerikGenisligi + kenar.Padding.Horizontal + SystemInformation.VerticalScrollBarWidth);
         }
 
         KenariBoyutlandir();
@@ -212,10 +216,10 @@ internal sealed class AnaPanel : Form
         for (int i = 0; i < adlar.Length; i++)
         {
             kartlar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
-            var kart = new TableLayoutPanel
+            var kart = new YuzeyKarti
             {
-                AutoSize = true, Dock = DockStyle.Fill, BackColor = zeminler[i],
-                ColumnCount = 1, Padding = new Padding(14, 10, 14, 12), Margin = new Padding(0, 0, 8, 0)
+                AutoSize = true, Dock = DockStyle.Fill, BackColor = Color.White,
+                ColumnCount = 1, Padding = new Padding(16, 12, 16, 14), Margin = new Padding(0, 0, 10, 0)
             };
             var ad = FiloArayuzu.Etiket(adlar[i]);
             ad.ForeColor = ArayuzTema.Soluk;
@@ -223,19 +227,27 @@ internal sealed class AnaPanel : Form
             sayi.Font = new Font("Segoe UI Semibold", 24F);
             sayi.Margin = new Padding(3, 0, 3, 3);
             sayi.ForeColor = renkler[i];
-            kart.Controls.Add(ad, 0, 0);
-            kart.Controls.Add(sayi, 0, 1);
+            var isaret = new Panel
+            {
+                BackColor = zeminler[i], Size = new Size(LogicalToDeviceUnits(40), LogicalToDeviceUnits(6)),
+                Margin = new Padding(3, 2, 0, 3)
+            };
+            kart.Controls.Add(isaret, 0, 0);
+            kart.Controls.Add(ad, 0, 1);
+            kart.Controls.Add(sayi, 0, 2);
             kartlar.Controls.Add(kart, i, 0);
             sayilar[i] = sayi;
         }
 
-        var aracBasligi = FiloArayuzu.Akis();
-        aracBasligi.Dock = DockStyle.Top;
-        aracBasligi.Padding = new Padding(0);
-        aracBasligi.Controls.Add(FiloArayuzu.Etiket("Filodaki araçlar", true));
-        aracBasligi.Controls.Add(FiloArayuzu.Dugme("Yenile", OzetYenile));
+        var eylemler = FiloArayuzu.Akis();
+        eylemler.Dock = DockStyle.Top;
+        eylemler.BackColor = Color.White;
+        eylemler.Padding = new Padding(10, 8, 10, 8);
+        eylemler.Controls.Add(FiloArayuzu.Dugme("＋ Araç ekle", () => Ac(new AracDuzenleyici()), true));
+        eylemler.Controls.Add(FiloArayuzu.Dugme("Araç listesi", AracListesiniAc));
+        eylemler.Controls.Add(FiloArayuzu.Dugme("Özeti yenile", OzetYenile));
         ozetDurumu.ForeColor = ArayuzTema.Soluk;
-        aracBasligi.Controls.Add(ozetDurumu);
+        eylemler.Controls.Add(ozetDurumu);
 
         var dagilim = new TableLayoutPanel
         {
@@ -247,21 +259,9 @@ internal sealed class AnaPanel : Form
         dagilim.Controls.Add(DagilimKarti("Öne çıkan şubeler", subeSatirlari), 0, 0);
         dagilim.Controls.Add(DagilimKarti("Öne çıkan markalar", markaSatirlari), 1, 0);
         icerik.Controls.Add(kartlar, 0, 0);
-        icerik.Controls.Add(aracBasligi, 0, 1);
-        icerik.Controls.Add(aracKartlari, 0, 2);
-        icerik.Controls.Add(dagilim, 0, 3);
+        icerik.Controls.Add(eylemler, 0, 1);
+        icerik.Controls.Add(dagilim, 0, 2);
         kaydirma.Controls.Add(icerik);
-
-        // Kartlar görünür alana sığmadığında yeni satıra geçer.
-        void KartAlaniniBoyutlandir()
-        {
-            int genislik = Math.Max(1, kaydirma.ClientSize.Width - SystemInformation.VerticalScrollBarWidth);
-            aracKartlari.MaximumSize = new Size(genislik, 0);
-        }
-
-        aracKartlari.ClientSizeChanged += (_, _) => AracKartlari.Boyutlandir(aracKartlari);
-        kaydirma.ClientSizeChanged += (_, _) => KartAlaniniBoyutlandir();
-        KartAlaniniBoyutlandir();
         return kaydirma;
     }
     private Control MusteriIcerigi(int musteriId)
@@ -273,9 +273,9 @@ internal sealed class AnaPanel : Form
             ColumnCount = 1, Padding = new Padding(0, 4, 0, 12)
         };
         icerik.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        var kapak = new TableLayoutPanel
+        var kapak = new YuzeyKarti
         {
-            Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, BackColor = ArayuzTema.SecimZemini,
+            Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, BackColor = ArayuzTema.Grafit, Kapak = true,
             Padding = new Padding(20), Margin = new Padding(0, 0, 0, 18)
         };
         kapak.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58F));
@@ -285,17 +285,17 @@ internal sealed class AnaPanel : Form
             Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1,
             Padding = new Padding(6, 12, 10, 8)
         };
-        var baslik = FiloArayuzu.Etiket("Sana uygun aracı bul", true);
-        baslik.Font = new Font("Segoe UI Semibold", 21F);
-        baslik.ForeColor = ArayuzTema.Metin;
-        var ozet = FiloArayuzu.Etiket("");
-        ozet.ForeColor = ArayuzTema.VurguKoyu;
-        var vitrin = FiloArayuzu.Dugme("Tüm araçları gör", () => Ac(new AracVitrini(null, musteriId)), true);
+        var baslik = FiloArayuzu.Etiket("Bir sonraki yolculuğun için araç bul", true);
+        baslik.Font = new Font("Segoe UI Semibold", 23F);
+        baslik.ForeColor = Color.White;
+        var ozet = FiloArayuzu.Etiket("Araçlar yükleniyor…");
+        ozet.ForeColor = ArayuzTema.KoyuPanelMetni;
+        var vitrin = FiloArayuzu.Dugme("Araç ara", () => Ac(new AracVitrini(null, musteriId)), true);
         vitrin.Margin = new Padding(3, 10, 3, 4);
         yazi.Controls.Add(baslik);
         yazi.Controls.Add(ozet);
         yazi.Controls.Add(vitrin);
-        var kapakFotografi = new Panel { Dock = DockStyle.Fill, MinimumSize = new Size(0, 185) };
+        var kapakFotografi = new Panel { Dock = DockStyle.Fill, MinimumSize = new Size(0, 228) };
         kapak.Controls.Add(yazi, 0, 0);
         kapak.Controls.Add(kapakFotografi, 1, 0);
         icerik.Controls.Add(kapak);
@@ -304,8 +304,6 @@ internal sealed class AnaPanel : Form
         fotograflar.Dock = DockStyle.Top;
         fotograflar.Padding = Padding.Empty;
         fotograflar.Margin = new Padding(0, 0, 0, 12);
-
-
 
         var subeler = FiloArayuzu.Akis();
         subeler.Dock = DockStyle.Top;
@@ -331,56 +329,98 @@ internal sealed class AnaPanel : Form
 
         kaydirma.ClientSizeChanged += (_, _) => Boyutlandir();
         fotograflar.ClientSizeChanged += (_, _) => AracKartlari.Boyutlandir(fotograflar);
-        Shown += (_, _) => FiloArayuzu.Islem(this, () =>
+        var iptalKaynagi = new CancellationTokenSource();
+        Disposed += KaynaklariBirak;
+        void KaynaklariBirak(object? sender, EventArgs e)
         {
-            var araclar = FiloVeri.Araclar();
-            using var subeVerisi = FiloVeri.Subeler();
-            var musaitler = araclar.AsEnumerable().Where(a => a.Field<string>("durum") == "MUSAIT").ToArray();
-            ozet.Text = $"{musaitler.Length} müsait araç · {subeVerisi.Rows.Count} şube";
-
-            var secilenler = musaitler
-                .OrderByDescending(a => AracKartlari.GorselAdresi(a) is Uri adres && AracGorseli.YerelFotografYolu(adres) is not null)
-                .GroupBy(a => (a.Field<string>("marka_adi"), a.Field<string>("model_adi")))
-                .Select(grup => grup.First()).Take(4).ToArray();
-            if (secilenler.Length > 0)
+            Disposed -= KaynaklariBirak;
+            iptalKaynagi.Cancel();
+            iptalKaynagi.Dispose();
+        }
+        Shown += async (_, _) =>
+        {
+            CancellationToken iptal = iptalKaynagi.Token;
+            try
             {
-                var foto = AracKartlari.Kart(secilenler[0], this, musteriId);
-                foto.Dock = DockStyle.Fill;
-                kapakFotografi.Controls.Add(foto);
+                using var araclar = await FiloVeri.AraclarAsync(iptal, "MUSAIT");
+                using var subeVerisi = await FiloVeri.SubelerAsync(iptal);
+                if (iptal.IsCancellationRequested || IsDisposed || Disposing) return;
+                var musaitler = araclar.AsEnumerable().ToArray();
+                ozet.Text = $"{musaitler.Length} müsait araç · {subeVerisi.Rows.Count} şube";
+
+                var secilenler = musaitler
+                    .OrderByDescending(a => AracKartlari.GorselAdresi(a) is Uri adres && AracGorseli.YerelFotografYolu(adres) is not null)
+                    .GroupBy(a => (a.Field<string>("marka_adi"), a.Field<string>("model_adi")))
+                    .Select(grup => grup.First()).Take(4).ToArray();
+                if (secilenler.Length > 0)
+                {
+                    var foto = AracKartlari.Kart(secilenler[0], this, musteriId);
+                    foto.Dock = DockStyle.Fill;
+                    kapakFotografi.Controls.Add(foto);
+                }
+
+                var onizleme = araclar.Clone();
+                foreach (var arac in secilenler.Skip(secilenler.Length > 1 ? 1 : 0))
+                    onizleme.ImportRow(arac);
+                AracKartlari.Doldur(fotograflar, onizleme, this, "Şu anda müsait araç bulunmuyor.", musteriId);
+
+                var sayilar = musaitler.ToLookup(a => a.Field<int?>("sube_id"));
+                foreach (DataRow sube in subeVerisi.Rows)
+                {
+                    int id = sube.Field<int>("id");
+                    subeler.Controls.Add(FiloArayuzu.Dugme(
+                        $"{sube.Field<string>("ad")} · {sayilar[id].Count()} müsait", () => Ac(new AracVitrini(id, musteriId))));
+                }
+                if (subeVerisi.Rows.Count == 0)
+                    subeler.Controls.Add(FiloArayuzu.Etiket("Henüz şube eklenmemiş."));
+                Boyutlandir();
             }
-
-            var onizleme = araclar.Clone();
-            foreach (var arac in secilenler.Skip(secilenler.Length > 1 ? 1 : 0))
-                onizleme.ImportRow(arac);
-            AracKartlari.Doldur(fotograflar, onizleme, this, "Şu anda müsait araç bulunmuyor.", musteriId);
-
-            var sayilar = musaitler.ToLookup(a => a.Field<int?>("sube_id"));
-            foreach (DataRow sube in subeVerisi.Rows)
+            catch (OperationCanceledException) when (iptal.IsCancellationRequested) { }
+            catch (Exception hata) when (hata is NpgsqlException or TypeInitializationException)
             {
-                int id = sube.Field<int>("id");
-                subeler.Controls.Add(FiloArayuzu.Dugme(
-                    $"{sube.Field<string>("ad")} · {sayilar[id].Count()} müsait", () => Ac(new AracVitrini(id, musteriId))));
+                if (!iptal.IsCancellationRequested && !IsDisposed && !Disposing)
+                    ozet.Text = "Araçlar yüklenemedi. Bağlantıyı kontrol et.";
             }
-            if (subeVerisi.Rows.Count == 0)
-                subeler.Controls.Add(FiloArayuzu.Etiket("Henüz şube eklenmemiş."));
-            Boyutlandir();
-        });
+        };
         return kaydirma;
     }
 
-    private void OzetYenile()
+    private async void OzetYenile()
     {
-        ozetDurumu.Text = "Özet alınamadı.";
-        FiloArayuzu.Islem(this, () =>
+        if (IsDisposed || Disposing) return;
+        if (ozetYukleniyor)
         {
-            var satir = DbHelper.GetDataTable(FiloRaporlari.OzetSql).Rows[0];
-            var araclar = FiloVeri.Araclar();
-            AracKartlari.Doldur(aracKartlari, araclar, this, "Filoya henüz araç eklenmemiş.");
+            ozetYenilemeBekliyor = true;
+            return;
+        }
+        ozetYukleniyor = true;
+        ozetDurumu.Text = "Özet yükleniyor…";
+        try
+        {
+            using var ozet = await DbHelper.GetDataTableAsync(FiloRaporlari.OzetSql, CancellationToken.None);
+            using var subeler = await DbHelper.GetDataTableAsync(FiloRaporlari.SubeSql, CancellationToken.None);
+            using var markalar = await DbHelper.GetDataTableAsync(FiloRaporlari.MarkaSql, CancellationToken.None);
+            if (IsDisposed || Disposing) return;
+
+            var satir = ozet.Rows[0];
             for (int i = 0; i < sayilar.Length; i++) sayilar[i].Text = $"{satir[i]:N0}";
-            DagilimDoldur(subeSatirlari, DbHelper.GetDataTable(FiloRaporlari.SubeSql));
-            DagilimDoldur(markaSatirlari, DbHelper.GetDataTable(FiloRaporlari.MarkaSql));
+            DagilimDoldur(subeSatirlari, subeler);
+            DagilimDoldur(markaSatirlari, markalar);
             ozetDurumu.Text = $"Son güncelleme {DateTime.Now:HH:mm}";
-        });
+        }
+        catch (Exception hata) when (hata is NpgsqlException or TypeInitializationException)
+        {
+            if (!IsDisposed && !Disposing) ozetDurumu.Text = "Özet alınamadı. Tekrar deneyin.";
+        }
+        finally
+        {
+            ozetYukleniyor = false;
+            if (ozetYenilemeBekliyor)
+            {
+                ozetYenilemeBekliyor = false;
+                OzetYenile();
+            }
+        }
     }
 
     private static FlowLayoutPanel DikeyAkis() => new()
@@ -390,7 +430,7 @@ internal sealed class AnaPanel : Form
 
     private static Control DagilimKarti(string baslik, (Label Ad, Label Adet)[] satirlar)
     {
-        var kart = new TableLayoutPanel
+        var kart = new YuzeyKarti
         {
             Dock = DockStyle.Fill, AutoSize = true, BackColor = Color.White,
             Padding = new Padding(11, 7, 11, 6), Margin = new Padding(3, 2, 8, 4),
@@ -434,21 +474,25 @@ internal sealed class AnaPanel : Form
         dugme.FlatAppearance.BorderSize = 0;
         if (!vurgu)
         {
-            dugme.FlatAppearance.MouseOverBackColor = ArayuzTema.SecimZemini;
-            dugme.FlatAppearance.MouseDownBackColor = ArayuzTema.NotrYuzey;
-            dugme.BackColor = Color.White;
-            dugme.ForeColor = ArayuzTema.Metin;
+            dugme.FlatAppearance.MouseOverBackColor = ArayuzTema.PanelZemini;
+            dugme.FlatAppearance.MouseDownBackColor = ArayuzTema.PanelVurgu;
+            dugme.BackColor = ArayuzTema.Grafit;
+            dugme.ForeColor = ArayuzTema.KoyuPanelMetni;
         }
         dugme.TextAlign = ContentAlignment.MiddleLeft;
         return dugme;
     }
 
+    private void AracListesiniAc() => Ac(new AracYonetimi());
+
     private void Ac(Form form)
     {
         using (form)
         {
-            form.ShowDialog(this);
-            if (form is AracYonetimi or MarkaYonetimi or ModelForm or SubeForm or YoneticiKiralamaForm) OzetYenile();
+            var sonuc = form.ShowDialog(this);
+            if (form is AracYonetimi or MarkaYonetimi or ModelForm or SubeForm or YoneticiKiralamaForm
+                || (form is AracDuzenleyici && sonuc == DialogResult.OK))
+                OzetYenile();
         }
     }
 }

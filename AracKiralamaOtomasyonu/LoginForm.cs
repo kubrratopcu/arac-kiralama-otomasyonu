@@ -44,7 +44,7 @@ public partial class LoginForm : Form
         kayitFormu.ShowDialog(this);
     }
 
-    private void BtnGiris_Click(object? sender, EventArgs e)
+    private async void BtnGiris_Click(object? sender, EventArgs e)
     {
         // E-postanın kenarındaki boşlukları temizle, şifreyi olduğu gibi al.
         string email = txtEmail.Text.Trim();
@@ -56,6 +56,10 @@ public partial class LoginForm : Form
             return;
         }
 
+        if (!btnGiris.Enabled) return;
+        string dugmeMetni = btnGiris.Text;
+        btnGiris.Enabled = btnKayitAc.Enabled = false;
+        btnGiris.Text = "Giriş yapılıyor…";
         try
         {
             // E-posta SQL'e ayrı bir parametre olarak gönderilir.
@@ -65,13 +69,20 @@ public partial class LoginForm : Form
                 WHERE email = @email;
                 """;
             var emailParametresi = new Npgsql.NpgsqlParameter("email", email);
-            var sonuc = DbHelper.GetDataTable(sql, emailParametresi);
+            using var sonuc = await DbHelper.GetDataTableAsync(sql, CancellationToken.None, emailParametresi);
+            if (IsDisposed || Disposing) return;
 
             // Hesap yoksa sonuç tablosunun ilk satırına erişmeden dur.
-            if (sonuc.Rows.Count == 0
-                || !ParolaGuvenligi.Dogrula(sifre, (string)sonuc.Rows[0]["sifre"]))
+            bool dogrulandi = false;
+            if (sonuc.Rows.Count > 0)
             {
-                MessageBox.Show("E-posta veya şifre hatalı.");
+                string ozet = (string)sonuc.Rows[0]["sifre"];
+                dogrulandi = await Task.Run(() => ParolaGuvenligi.Dogrula(sifre, ozet));
+            }
+            if (IsDisposed || Disposing) return;
+            if (!dogrulandi)
+            {
+                MessageBox.Show(this, "E-posta veya şifre hatalı.");
                 return;
             }
 
@@ -93,7 +104,16 @@ public partial class LoginForm : Form
         }
         catch (Exception hata) when (hata is Npgsql.NpgsqlException or TypeInitializationException)
         {
-            MessageBox.Show("Veritabanına erişilemedi. Lütfen bağlantıyı kontrol et.");
+            if (!IsDisposed && !Disposing)
+                MessageBox.Show(this, "Veritabanına erişilemedi. Lütfen bağlantıyı kontrol et.");
+        }
+        finally
+        {
+            if (!IsDisposed && !Disposing)
+            {
+                btnGiris.Text = dugmeMetni;
+                btnGiris.Enabled = btnKayitAc.Enabled = true;
+            }
         }
     }
 

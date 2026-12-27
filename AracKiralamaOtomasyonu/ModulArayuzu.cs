@@ -17,29 +17,33 @@ internal static class ModulArayuzu
         FiloArayuzu.Pencere(form, baslik, tablo == null ? 770 : 1000, tablo == null ? 550 : 660);
         var sayfa = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Margin = Padding.Empty };
         sayfa.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        sayfa.Padding = new Padding(16, 14, 16, 12);
 
-        var ust = Bolum();
-        ust.BackColor = ArayuzTema.SecimZemini;
+        var ust = (YuzeyKarti)Bolum(kart: true);
+        ust.BackColor = ArayuzTema.Grafit;
+        ust.Kapak = true;
         ust.Padding = new Padding(24, 14, 24, 16);
         var baslikEtiketi = FiloArayuzu.Etiket(baslik, true);
-        baslikEtiketi.ForeColor = ArayuzTema.Metin;
+        baslikEtiketi.ForeColor = Color.White;
+        baslikEtiketi.BackColor = Color.Transparent;
         baslikEtiketi.Margin = new Padding(0, 0, 0, 6);
         Satir(ust, baslikEtiketi);
         var yonerge = FiloArayuzu.Etiket(aciklama);
-        yonerge.ForeColor = ArayuzTema.Soluk;
+        yonerge.ForeColor = ArayuzTema.KoyuPanelMetni;
+        yonerge.BackColor = Color.Transparent;
         yonerge.Margin = Padding.Empty;
         Satir(ust, yonerge);
         ust.ClientSizeChanged += (_, _) =>
             yonerge.MaximumSize = new Size(Math.Max(1, ust.ClientSize.Width - ust.Padding.Horizontal), 0);
         Satir(sayfa, ust);
 
-        var kart = Bolum();
+        var kart = Bolum(kart: true);
         kart.BackColor = Color.White;
         kart.Padding = new Padding(16);
         if (alanlar != null) Satir(kart, alanlar);
         Satir(kart, islemler);
 
-        var icerik = new Panel { Dock = DockStyle.Fill, Padding = new Padding(20), Margin = Padding.Empty };
+        var icerik = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 14, 0, 0), Margin = Padding.Empty };
         kart.Dock = DockStyle.Top;
         if (tablo == null)
         {
@@ -70,14 +74,18 @@ internal static class ModulArayuzu
         sayfa.Dock = DockStyle.None;
         sayfa.Anchor = AnchorStyles.Top;
 
-        var ust = Bolum();
-        ust.BackColor = ArayuzTema.SecimZemini;
+        var ust = (YuzeyKarti)Bolum(kart: true);
+        ust.BackColor = ArayuzTema.Grafit;
+        ust.Kapak = true;
         ust.Margin = new Padding(0, 0, 0, 16);
         ust.Padding = new Padding(20, 12, 20, 14);
         var baslik = FiloArayuzu.Etiket("Araç kirala", true);
         baslik.Margin = new Padding(0, 0, 0, 4);
+        baslik.ForeColor = Color.White;
+        baslik.BackColor = Color.Transparent;
         var aciklama = FiloArayuzu.Etiket("Alış ve teslim bilgilerinizi seçin.");
-        aciklama.ForeColor = ArayuzTema.Soluk;
+        aciklama.ForeColor = ArayuzTema.KoyuPanelMetni;
+        aciklama.BackColor = Color.Transparent;
         aciklama.Margin = Padding.Empty;
         Satir(ust, baslik);
         Satir(ust, aciklama);
@@ -89,7 +97,7 @@ internal static class ModulArayuzu
         kolonlar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 37));
         kolonlar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-        var sol = Bolum();
+        var sol = Bolum(kart: true);
         sol.BackColor = Color.White;
         sol.Margin = new Padding(0, 0, 14, 0);
         sol.Padding = new Padding(18);
@@ -97,18 +105,18 @@ internal static class ModulArayuzu
         alanBasligi.Margin = new Padding(0, 0, 0, 12);
         Satir(sol, alanBasligi);
         Satir(sol, alanlar);
+        Satir(sol, islemler);
         kolonlar.Controls.Add(sol, 0, 0);
 
-        var sag = Bolum();
-        sag.BackColor = Color.White;
-        sag.Padding = new Padding(16);
+        var sag = Bolum(kart: true);
+        sag.BackColor = ArayuzTema.SecimZemini;
+        sag.Padding = new Padding(18);
         var ozetBasligi = FiloArayuzu.Etiket("Ücret özeti", true);
         ozetBasligi.Margin = new Padding(0, 0, 0, 10);
         Satir(sag, ozetBasligi);
         Satir(sag, fotograf);
         Satir(sag, ucretDokumu);
         Satir(sag, toplam);
-        Satir(sag, islemler);
         sag.ClientSizeChanged += (_, _) =>
         {
             int genislik = Math.Max(1, sag.ClientSize.Width - sag.Padding.Horizontal);
@@ -184,7 +192,7 @@ internal static class ModulArayuzu
         return satir;
     }
 
-    private static Panel TabloKarti(DataGridView tablo)
+    internal static Panel TabloKarti(DataGridView tablo)
     {
         FiloArayuzu.TabloyuBicimlendir(tablo);
         var bos = FiloArayuzu.Etiket("Henüz gösterilecek kayıt yok.");
@@ -258,13 +266,14 @@ internal static class ModulArayuzu
         return kart;
     }
 
-    private static TableLayoutPanel Bolum()
+    private static TableLayoutPanel Bolum(bool kart = false)
     {
-        var bolum = new TableLayoutPanel
-        {
-            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Dock = DockStyle.Fill, Margin = Padding.Empty, ColumnCount = 1
-        };
+        TableLayoutPanel bolum = kart ? new YuzeyKarti() : new TableLayoutPanel();
+        bolum.AutoSize = true;
+        bolum.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        bolum.Dock = DockStyle.Fill;
+        bolum.Margin = Padding.Empty;
+        bolum.ColumnCount = 1;
         bolum.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         return bolum;
     }

@@ -138,7 +138,7 @@
             btnKiralamaOlustu.Name = "btnKiralamaOlustu";
             btnKiralamaOlustu.Size = new Size(200, 42);
             btnKiralamaOlustu.TabIndex = 6;
-            btnKiralamaOlustu.Text = "Kiralama Oluştur";
+            btnKiralamaOlustu.Text = "Kiralamayı başlat";
             btnKiralamaOlustu.UseVisualStyleBackColor = false;
             btnKiralamaOlustu.Click += this.btnKiralamaOlustu_Click;
             // 

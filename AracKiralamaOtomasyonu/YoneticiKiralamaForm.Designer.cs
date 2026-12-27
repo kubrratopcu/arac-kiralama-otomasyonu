@@ -34,7 +34,6 @@
             sayfaBaslik = new Label();
             dgvKiralamalar = new DataGridView();
             btnListele = new Button();
-            btnTeslimEt = new Button();
             btnTeslimAl = new Button();
             ((System.ComponentModel.ISupportInitialize)dgvKiralamalar).BeginInit();
             SuspendLayout();
@@ -97,20 +96,6 @@
             btnListele.UseVisualStyleBackColor = false;
             btnListele.Click += btnListele_Click;
             // 
-            // btnTeslimEt
-            // 
-            btnTeslimEt.BackColor = Color.FromArgb(26, 57, 73);
-            btnTeslimEt.ForeColor = Color.White;
-            btnTeslimEt.FlatStyle = FlatStyle.Flat;
-            btnTeslimEt.FlatAppearance.BorderSize = 0;
-            btnTeslimEt.Location = new Point(420, 95);
-            btnTeslimEt.Name = "btnTeslimEt";
-            btnTeslimEt.Size = new Size(190, 40);
-            btnTeslimEt.TabIndex = 2;
-            btnTeslimEt.Text = "Onayla ve Teslim Et";
-            btnTeslimEt.UseVisualStyleBackColor = false;
-            btnTeslimEt.Click += btnTeslimEt_Click;
-            // 
             // btnTeslimAl
             // 
             btnTeslimAl.BackColor = Color.White;
@@ -134,7 +119,6 @@
             MinimumSize = new Size(1118, 667);
             Font = new Font("Segoe UI", 9F);
             Controls.Add(btnTeslimAl);
-            Controls.Add(btnTeslimEt);
             Controls.Add(btnListele);
             Controls.Add(dgvKiralamalar);
             Controls.Add(sayfaBaslik);
@@ -153,7 +137,6 @@
         private Label sayfaBaslik;
         private DataGridView dgvKiralamalar;
         private Button btnListele;
-        private Button btnTeslimEt;
         private Button btnTeslimAl;
     }
 }

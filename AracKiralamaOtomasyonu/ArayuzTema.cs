@@ -5,30 +5,30 @@ namespace AracKiralamaOtomasyonu;
 // Kimlik ekranları, paneller ve listeler aynı renkleri ve düğme stillerini kullanır.
 internal static class ArayuzTema
 {
-    internal static readonly Color Metin = Color.FromArgb(27, 37, 50);
-    internal static readonly Color Soluk = Color.FromArgb(80, 94, 113);
-    internal static readonly Color Zemin = Color.FromArgb(247, 246, 242);
-    internal static readonly Color Cizgi = Color.FromArgb(199, 206, 200);
-    internal static readonly Color Vurgu = Color.FromArgb(19, 101, 86);
-    internal static readonly Color SecimZemini = Color.FromArgb(226, 242, 235);
-    internal static readonly Color NotrYuzey = Color.FromArgb(238, 241, 237);
-    internal static readonly Color VurguZemini = Color.FromArgb(244, 231, 209);
-    internal static readonly Color VurguKoyu = Color.FromArgb(14, 78, 66);
+    internal static readonly Color Metin = Color.FromArgb(34, 26, 52);
+    internal static readonly Color Soluk = Color.FromArgb(94, 83, 111);
+    internal static readonly Color Zemin = Color.FromArgb(247, 245, 252);
+    internal static readonly Color Cizgi = Color.FromArgb(226, 219, 239);
+    internal static readonly Color Vurgu = Color.FromArgb(98, 52, 200);
+    internal static readonly Color SecimZemini = Color.FromArgb(238, 229, 255);
+    internal static readonly Color NotrYuzey = Color.FromArgb(244, 238, 252);
+    internal static readonly Color VurguZemini = Color.FromArgb(255, 209, 126);
+    internal static readonly Color VurguKoyu = Color.FromArgb(80, 40, 160);
 
-    internal static readonly Color Grafit = Color.FromArgb(28, 42, 38);
-    internal static readonly Color PanelZemini = Color.FromArgb(42, 59, 52);
-    internal static readonly Color PanelVurgu = Color.FromArgb(66, 88, 79);
-    internal static readonly Color KoyuPanelMetni = Color.FromArgb(218, 233, 226);
+    internal static readonly Color Grafit = Color.FromArgb(31, 22, 49);
+    internal static readonly Color PanelZemini = Color.FromArgb(48, 34, 76);
+    internal static readonly Color PanelVurgu = Color.FromArgb(79, 54, 122);
+    internal static readonly Color KoyuPanelMetni = Color.FromArgb(231, 221, 249);
 
-    internal static readonly Color AnaDugmeZemini = Color.FromArgb(18, 111, 91);
+    internal static readonly Color AnaDugmeZemini = Color.FromArgb(107, 57, 212);
 
     internal static void Dugme(Button dugme, bool vurgu = false)
     {
         dugme.FlatStyle = FlatStyle.Flat;
         dugme.FlatAppearance.BorderSize = vurgu ? 0 : 1;
         dugme.FlatAppearance.BorderColor = Cizgi;
-        dugme.FlatAppearance.MouseOverBackColor = vurgu ? Color.FromArgb(15, 92, 76) : SecimZemini;
-        dugme.FlatAppearance.MouseDownBackColor = vurgu ? Color.FromArgb(13, 75, 63) : NotrYuzey;
+        dugme.FlatAppearance.MouseOverBackColor = vurgu ? Color.FromArgb(90, 44, 191) : SecimZemini;
+        dugme.FlatAppearance.MouseDownBackColor = vurgu ? Color.FromArgb(72, 34, 153) : NotrYuzey;
         dugme.UseVisualStyleBackColor = false;
         dugme.BackColor = vurgu ? AnaDugmeZemini : Color.White;
         dugme.ForeColor = vurgu ? Color.White : Metin;
@@ -95,5 +95,70 @@ internal sealed class AracCizimi : Control
         AccessibleRole = AccessibleRole.Graphic;
         AccessibleName = "Araç çizimi";
         Paint += ArayuzTema.GorselBoyama;
+    }
+}
+
+// Kart sınırı ve köşeleri farklı ekran ölçeklerinde aynı oranda kalır.
+internal sealed class YuzeyKarti : TableLayoutPanel
+{
+    [System.ComponentModel.DefaultValue(false)]
+    internal bool Kapak { get; set; }
+
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        if (!Kapak || ClientSize.Width < 2 || ClientSize.Height < 2)
+        {
+            base.OnPaintBackground(e);
+            return;
+        }
+
+        using var zemin = new LinearGradientBrush(ClientRectangle, ArayuzTema.Grafit, ArayuzTema.PanelVurgu, 18f);
+        e.Graphics.FillRectangle(zemin, ClientRectangle);
+    }
+
+    protected override void OnSizeChanged(EventArgs e)
+    {
+        base.OnSizeChanged(e);
+        KoseBolgesiniGuncelle();
+    }
+
+    protected override void OnDpiChangedAfterParent(EventArgs e)
+    {
+        base.OnDpiChangedAfterParent(e);
+        KoseBolgesiniGuncelle();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        if (ClientSize.Width < 3 || ClientSize.Height < 3) return;
+        var durum = e.Graphics.Save();
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using var kenar = new Pen(ArayuzTema.Cizgi);
+        using var yol = KoseYolu(new RectangleF(0.5F, 0.5F, Width - 1, Height - 1));
+        e.Graphics.DrawPath(kenar, yol);
+        e.Graphics.Restore(durum);
+    }
+
+    private void KoseBolgesiniGuncelle()
+    {
+        if (ClientSize.Width < 3 || ClientSize.Height < 3) return;
+        using var yol = KoseYolu(ClientRectangle);
+        var onceki = Region;
+        Region = new Region(yol);
+        onceki?.Dispose();
+        Invalidate();
+    }
+
+    private GraphicsPath KoseYolu(RectangleF alan)
+    {
+        float cap = Math.Min(28F * DeviceDpi / 96, Math.Min(alan.Width, alan.Height));
+        var yol = new GraphicsPath();
+        yol.AddArc(alan.Left, alan.Top, cap, cap, 180, 90);
+        yol.AddArc(alan.Right - cap, alan.Top, cap, cap, 270, 90);
+        yol.AddArc(alan.Right - cap, alan.Bottom - cap, cap, cap, 0, 90);
+        yol.AddArc(alan.Left, alan.Bottom - cap, cap, cap, 90, 90);
+        yol.CloseFigure();
+        return yol;
     }
 }

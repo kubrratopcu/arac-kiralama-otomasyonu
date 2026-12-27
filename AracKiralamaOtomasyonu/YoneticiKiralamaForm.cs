@@ -1,180 +1,224 @@
-﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
-using System.Drawing;
-using System.Text;
-using System.Windows.Forms;
+﻿using System.Data;
+using Npgsql;
 
-namespace AracKiralamaOtomasyonu
+namespace AracKiralamaOtomasyonu;
+
+public partial class YoneticiKiralamaForm : Form
 {
-    public partial class YoneticiKiralamaForm : Form
+    private readonly ComboBox durumFiltresi = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 155, AccessibleName = "Kiralama durumu" };
+    private readonly TextBox arama = new() { PlaceholderText = "Plaka veya müşteri ara", Width = 230, MaxLength = 80, AccessibleName = "Plaka veya müşteri ara" };
+    private readonly Label[] sayilar = new Label[3];
+    private readonly Label secim = FiloArayuzu.Etiket("Teslim almak için aktif bir kiralama seçin.");
+    private readonly Label bildirim = FiloArayuzu.Etiket("");
+    private readonly CancellationTokenSource iptalKaynagi = new();
+    private DataTable? kiralamalar;
+    private bool mesgul;
+    private bool teslimAliniyor;
+
+    public YoneticiKiralamaForm()
     {
-        public YoneticiKiralamaForm()
+        InitializeComponent();
+        Controls.Remove(dgvKiralamalar);
+        Controls.Remove(btnListele);
+        Controls.Remove(btnTeslimAl);
+        foreach (Control kontrol in Controls.Cast<Control>().ToArray()) kontrol.Dispose();
+
+        FiloArayuzu.Pencere(this, "Kiralama ve teslim", 1120, 700);
+        Padding = new Padding(22);
+        var sayfa = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
+        sayfa.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        sayfa.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        sayfa.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        sayfa.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        sayfa.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        var ust = new YuzeyKarti { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, Padding = new Padding(18, 12, 18, 12), Margin = new Padding(0, 0, 0, 12), BackColor = ArayuzTema.Grafit, Kapak = true };
+        var baslik = FiloArayuzu.Etiket("Kiralama ve teslim", true);
+        baslik.ForeColor = Color.White;
+        baslik.BackColor = Color.Transparent;
+        ust.Controls.Add(baslik);
+        sayfa.Controls.Add(ust, 0, 0);
+
+        var ozet = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3, Margin = new Padding(0, 0, 0, 12) };
+        string[] adlar = ["Aktif kiralamalar", "Tamamlanan", "İptal edilen"];
+        Color[] zeminler = [Color.FromArgb(222, 237, 247), ArayuzTema.SecimZemini, Color.FromArgb(246, 232, 226)];
+        for (int i = 0; i < adlar.Length; i++)
         {
-            InitializeComponent();
-            ModulArayuzu.Kur(this, "Kiralama ve teslim", "Bir kayıt seçerek aracı teslim edin veya geri alın.",
-                null, ModulArayuzu.Islemler(btnTeslimEt, btnTeslimAl, btnListele), dgvKiralamalar);
+            ozet.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F / adlar.Length));
+            var kart = new YuzeyKarti { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, BackColor = zeminler[i], Padding = new Padding(12, 6, 12, 8) };
+            kart.Controls.Add(FiloArayuzu.Etiket(adlar[i]));
+            sayilar[i] = FiloArayuzu.Etiket("—", true);
+            kart.Controls.Add(sayilar[i]);
+            ozet.Controls.Add(kart, i, 0);
         }
+        sayfa.Controls.Add(ozet, 0, 1);
 
-        private void btnListele_Click(object sender, EventArgs e)
+        var listeKarti = new YuzeyKarti { Dock = DockStyle.Fill, BackColor = Color.White, ColumnCount = 1, RowCount = 3, Padding = new Padding(12), Margin = Padding.Empty };
+        listeKarti.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        listeKarti.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        listeKarti.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        listeKarti.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        durumFiltresi.Items.AddRange(["Tüm durumlar", "Aktif", "Tamamlandı", "İptal"]);
+        durumFiltresi.SelectedIndex = 0;
+        var filtreler = ModulArayuzu.Islemler(btnListele);
+        filtreler.Controls.Add(arama);
+        filtreler.Controls.SetChildIndex(arama, 0);
+        filtreler.Controls.Add(durumFiltresi);
+        filtreler.Controls.SetChildIndex(durumFiltresi, 1);
+        btnListele.Text = "Yenile";
+        listeKarti.Controls.Add(filtreler, 0, 0);
+        listeKarti.Controls.Add(ModulArayuzu.TabloKarti(dgvKiralamalar), 0, 1);
+        dgvKiralamalar.RowTemplate.Height = 44;
+        dgvKiralamalar.ShowCellToolTips = false;
+        listeKarti.Controls.Add(bildirim, 0, 2);
+        sayfa.Controls.Add(listeKarti, 0, 2);
+
+        var eylemler = ModulArayuzu.Islemler(btnTeslimAl);
+        btnTeslimAl.Text = "Aracı teslim al";
+        eylemler.Controls.Add(secim);
+        eylemler.Controls.SetChildIndex(secim, 0);
+        eylemler.Margin = new Padding(0, 10, 0, 0);
+        sayfa.Controls.Add(eylemler, 0, 3);
+        Controls.Add(sayfa);
+
+        dgvKiralamalar.SelectionChanged += (_, _) => SecimiGuncelle();
+        dgvKiralamalar.DataBindingComplete += (_, e) =>
         {
-            try
-            {
-                // Kiralamaları müşteri ve araç bilgileriyle birlikte getiriyoruz.
-                string sorgu = """
-        SELECT k.kiralama_id,
-               u.ad_soyad,
-               ma.marka_adi,
-               mo.model_adi,
-               a.plaka,
-               k.alis_tarihi,
-               k.teslim_tarihi,
-               k.toplam_ucret,
-               k.kiralama_durumu
-        FROM kiralamalar k
-        LEFT JOIN kullanicilar u ON k.kullanici_id = u.kullanici_id
-        LEFT JOIN araclar a ON k.arac_id = a.arac_id
-        LEFT JOIN modeller mo ON a.model_id = mo.model_id
-        LEFT JOIN markalar ma ON mo.marka_id = ma.marka_id
-        ORDER BY k.alis_tarihi DESC, k.kiralama_id DESC
-        """;
+            if (e.ListChangedType != System.ComponentModel.ListChangedType.Reset) return;
+            dgvKiralamalar.ClearSelection();
+            SecimiGuncelle();
+        };
+        arama.TextChanged += (_, _) => Filtrele();
+        durumFiltresi.SelectedIndexChanged += (_, _) => Filtrele();
+        Shown += async (_, _) => await YenileAsync();
+        Disposed += KaynaklariBirak;
+        SecimiGuncelle();
+    }
 
-                // Gelen kayıtları ekrandaki tabloya aktarıyoruz.
-                dgvKiralamalar.DataSource = DbHelper.GetDataTable(sorgu);
-            }
-            catch (Exception hata)
-            {
-                MessageBox.Show("Kiralamalar yüklenemedi: " + hata.Message);
-            }
+    private void KaynaklariBirak(object? sender, EventArgs e)
+    {
+        Disposed -= KaynaklariBirak;
+        iptalKaynagi.Cancel();
+        iptalKaynagi.Dispose();
+        kiralamalar?.Dispose();
+    }
+
+    private async void btnListele_Click(object sender, EventArgs e) => await YenileAsync();
+
+    private async Task YenileAsync(string? mesaj = null)
+    {
+        if (mesgul || IsDisposed) return;
+        mesgul = true;
+        btnListele.Enabled = false;
+        SecimiGuncelle();
+        bildirim.Text = "Kiralamalar yükleniyor…";
+        CancellationToken iptal = iptalKaynagi.Token;
+        try
+        {
+            const string sorgu = """
+                SELECT k.kiralama_id, u.ad_soyad, concat_ws(' ', ma.marka_adi, mo.model_adi) AS arac,
+                       a.plaka, k.alis_tarihi, k.teslim_tarihi, k.toplam_ucret, k.kiralama_durumu
+                FROM public.kiralamalar k
+                LEFT JOIN public.kullanicilar u ON k.kullanici_id = u.kullanici_id
+                LEFT JOIN public.araclar a ON k.arac_id = a.arac_id
+                LEFT JOIN public.modeller mo ON a.model_id = mo.model_id
+                LEFT JOIN public.markalar ma ON mo.marka_id = ma.marka_id
+                WHERE k.kiralama_durumu IN ('AKTIF', 'TAMAMLANDI', 'IPTAL')
+                ORDER BY CASE WHEN k.kiralama_durumu = 'AKTIF' THEN 0 ELSE 1 END,
+                         k.alis_tarihi DESC, k.kiralama_id DESC
+                """;
+            var veri = await DbHelper.GetDataTableAsync(sorgu, iptal);
+            if (iptal.IsCancellationRequested || IsDisposed || Disposing) { veri.Dispose(); return; }
+            var eski = kiralamalar;
+            kiralamalar = veri;
+            var sayim = veri.AsEnumerable().ToLookup(s => s.Field<string>("kiralama_durumu"));
+            sayilar[0].Text = $"{sayim["AKTIF"].Count():N0}";
+            sayilar[1].Text = $"{sayim["TAMAMLANDI"].Count():N0}";
+            sayilar[2].Text = $"{sayim["IPTAL"].Count():N0}";
+            Filtrele();
+            dgvKiralamalar.DataSource = veri.DefaultView;
+            eski?.Dispose();
+            if (dgvKiralamalar.Columns["kiralama_id"] is { } id) id.Visible = false;
+            if (mesaj is not null) bildirim.Text = mesaj;
         }
-
-        private void btnTeslimEt_Click(object sender, EventArgs e)
+        catch (OperationCanceledException) when (iptal.IsCancellationRequested) { }
+        catch (Exception hata) when (hata is NpgsqlException or TypeInitializationException)
         {
-            // Tabloda geçerli bir kiralama seçilip seçilmediğini kontrol ediyoruz.
-            if (dgvKiralamalar.CurrentRow == null ||
-                dgvKiralamalar.CurrentRow.IsNewRow ||
-                dgvKiralamalar.CurrentRow.Cells["kiralama_id"].Value == null ||
-                dgvKiralamalar.CurrentRow.Cells["kiralama_id"].Value == DBNull.Value)
-            {
-                MessageBox.Show("Lütfen tablodan bir kiralama seçin.");
-                return;
-            }
-
-            // Seçilen kiralamanın numarasını alıyoruz.
-            int kiralamaId = Convert.ToInt32(
-                dgvKiralamalar.CurrentRow.Cells["kiralama_id"].Value
-            );
-
-            // İşlemden önce yöneticiye soruyoruz.
-            DialogResult onay = MessageBox.Show(
-                "Kiralamayı onaylayıp aracı teslim etmek istiyor musunuz?",
-                "Araç Teslimi",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Question
-            );
-
-            if (onay != DialogResult.Yes)
-            {
-                return;
-            }
-
-            try
-            {
-                // Sadece onay bekleyen kiralamayı aktif duruma getiriyoruz.
-                string sorgu = """
-        UPDATE kiralamalar
-        SET kiralama_durumu = 'AKTIF'
-        WHERE kiralama_id = @kiralamaId
-          AND kiralama_durumu = 'ONAY_BEKLIYOR'
-        """;
-
-                int etkilenenSatir = DbHelper.ExecuteNonQuery(
-                    sorgu,
-                    new Npgsql.NpgsqlParameter("kiralamaId", kiralamaId)
-                );
-
-                if (etkilenenSatir == 0)
-                {
-                    MessageBox.Show(
-                        "Kiralama bulunamadı veya onay bekleyen durumda değil."
-                    );
-                    return;
-                }
-
-                MessageBox.Show("Kiralama onaylandı ve araç teslim edildi.");
-
-                // Güncel durumu tabloda görmek için listeyi yeniliyoruz.
-                btnListele_Click(sender, e);
-            }
-            catch (Exception hata)
-            {
-                MessageBox.Show("Araç teslim işlemi yapılamadı: " + hata.Message);
-            }
+            if (!iptal.IsCancellationRequested && !IsDisposed)
+                bildirim.Text = mesaj is null ? "Kiralamalar yüklenemedi. Yeniden deneyin."
+                    : $"{mesaj} Liste yenilenemedi.";
         }
-
-        private void btnTeslimAl_Click(object sender, EventArgs e)
+        finally
         {
-            // Tabloda geçerli bir kiralama seçilip seçilmediğini kontrol ediyoruz.
-            if (dgvKiralamalar.CurrentRow == null ||
-                dgvKiralamalar.CurrentRow.IsNewRow ||
-                dgvKiralamalar.CurrentRow.Cells["kiralama_id"].Value == null ||
-                dgvKiralamalar.CurrentRow.Cells["kiralama_id"].Value == DBNull.Value)
+            mesgul = false;
+            if (!iptal.IsCancellationRequested && !IsDisposed)
             {
-                MessageBox.Show("Lütfen tablodan bir kiralama seçin.");
-                return;
-            }
-
-            // Seçilen kiralamanın numarasını alıyoruz.
-            int kiralamaId = Convert.ToInt32(
-                dgvKiralamalar.CurrentRow.Cells["kiralama_id"].Value
-            );
-
-            // İşlemden önce yöneticiye soruyoruz.
-            DialogResult onay = MessageBox.Show(
-                "Aracı teslim alıp kiralamayı tamamlamak istiyor musunuz?",
-                "Araç Teslim Alma",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Question
-            );
-
-            if (onay != DialogResult.Yes)
-            {
-                return;
-            }
-
-            try
-            {
-                // Sadece aktif durumdaki kiralamayı tamamlıyoruz.
-                string sorgu = """
-        UPDATE kiralamalar
-        SET kiralama_durumu = 'TAMAMLANDI'
-        WHERE kiralama_id = @kiralamaId
-          AND kiralama_durumu = 'AKTIF'
-        """;
-
-                int etkilenenSatir = DbHelper.ExecuteNonQuery(
-                    sorgu,
-                    new Npgsql.NpgsqlParameter("kiralamaId", kiralamaId)
-                );
-
-                if (etkilenenSatir == 0)
-                {
-                    MessageBox.Show(
-                        "Kiralama bulunamadı veya aktif durumda değil."
-                    );
-                    return;
-                }
-
-                MessageBox.Show("Araç teslim alındı ve kiralama tamamlandı.");
-
-                // Güncel durumu görmek için listeyi yeniliyoruz.
-                btnListele_Click(sender, e);
-            }
-            catch (Exception hata)
-            {
-                MessageBox.Show("Araç teslim alınamadı: " + hata.Message);
+                btnListele.Enabled = true;
+                SecimiGuncelle();
             }
         }
+    }
+
+    private void Filtrele()
+    {
+        if (kiralamalar is null) return;
+        string? durum = durumFiltresi.SelectedIndex switch { 1 => "AKTIF", 2 => "TAMAMLANDI", 3 => "IPTAL", _ => null };
+        string metin = string.Concat(arama.Text.Trim().Select(c => c switch
+        {
+            '\'' => "''", '[' => "[[]", ']' => "[]]", '%' => "[%]", '*' => "[*]", _ => c.ToString()
+        }));
+        var filtreler = new List<string>();
+        if (durum is not null) filtreler.Add($"kiralama_durumu = '{durum}'");
+        if (metin.Length > 0) filtreler.Add($"(plaka LIKE '%{metin}%' OR ad_soyad LIKE '%{metin}%')");
+        kiralamalar.DefaultView.RowFilter = string.Join(" AND ", filtreler);
+        bildirim.Text = $"{kiralamalar.DefaultView.Count:N0} kayıt";
+    }
+
+    private DataRowView? SeciliKiralama => dgvKiralamalar.SelectedRows.Count == 1
+        ? dgvKiralamalar.SelectedRows[0].DataBoundItem as DataRowView : null;
+
+    private void SecimiGuncelle()
+    {
+        var satir = SeciliKiralama;
+        bool aktif = satir?.Row.Field<string>("kiralama_durumu") == "AKTIF";
+        btnTeslimAl.Enabled = aktif && !mesgul;
+        secim.Text = aktif ? $"{satir!["plaka"]} · {satir["ad_soyad"]}" : "Teslim almak için aktif bir kiralama seçin.";
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (teslimAliniyor && e.CloseReason == CloseReason.UserClosing) e.Cancel = true;
+        base.OnFormClosing(e);
+    }
+
+    private async void btnTeslimAl_Click(object sender, EventArgs e)
+    {
+        if (mesgul || SeciliKiralama is not { } satir || satir.Row.Field<string>("kiralama_durumu") != "AKTIF") return;
+        int id = satir.Row.Field<int>("kiralama_id");
+        if (MessageBox.Show(this, $"{satir["plaka"]} plakalı araç teslim alınıp kiralama tamamlansın mı?",
+            "Aracı teslim al", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+            return;
+
+        mesgul = teslimAliniyor = true;
+        btnListele.Enabled = false;
+        SecimiGuncelle();
+        string mesaj;
+        try
+        {
+            int etkilenen = await DbHelper.ExecuteNonQueryAsync("""
+                UPDATE public.kiralamalar SET kiralama_durumu = 'TAMAMLANDI'
+                WHERE kiralama_id = @id AND kiralama_durumu = 'AKTIF'
+                """, new NpgsqlParameter("id", id));
+            mesaj = etkilenen == 1 ? "Araç teslim alındı ve kiralama tamamlandı." : "Kiralama artık aktif değil.";
+        }
+        catch (Exception hata) when (hata is NpgsqlException or TypeInitializationException)
+        {
+            mesaj = "Teslim işlemi doğrulanamadı. Güncel durumu kontrol edin.";
+        }
+        finally
+        {
+            mesgul = teslimAliniyor = false;
+        }
+        await YenileAsync(mesaj);
     }
 }

@@ -36,7 +36,7 @@
             btnModelListele = new Button();
             cmbMarka = new ComboBox();
             cmbKasaTipi = new ComboBox();
-            txtModelAdi = new TextBox();
+            cmbModelAdi = new ComboBox();
             cmbYakitTipi = new ComboBox();
             cmbVitesTipi = new ComboBox();
             btnModelEkle = new Button();
@@ -125,12 +125,12 @@
             cmbKasaTipi.Size = new Size(151, 28);
             cmbKasaTipi.TabIndex = 3;
             // 
-            // txtModelAdi
+            // cmbModelAdi
             // 
-            txtModelAdi.Location = new Point(405, 128);
-            txtModelAdi.Name = "txtModelAdi";
-            txtModelAdi.Size = new Size(151, 27);
-            txtModelAdi.TabIndex = 4;
+            cmbModelAdi.Location = new Point(405, 128);
+            cmbModelAdi.Name = "cmbModelAdi";
+            cmbModelAdi.Size = new Size(151, 27);
+            cmbModelAdi.TabIndex = 4;
             // 
             // cmbYakitTipi
             // 
@@ -253,7 +253,7 @@
             Controls.Add(btnModelEkle);
             Controls.Add(cmbVitesTipi);
             Controls.Add(cmbYakitTipi);
-            Controls.Add(txtModelAdi);
+            Controls.Add(cmbModelAdi);
             Controls.Add(cmbKasaTipi);
             Controls.Add(cmbMarka);
             Controls.Add(btnModelListele);
@@ -278,7 +278,7 @@
         private Button btnModelListele;
         private ComboBox cmbMarka;
         private ComboBox cmbKasaTipi;
-        private TextBox txtModelAdi;
+        private ComboBox cmbModelAdi;
         private ComboBox cmbYakitTipi;
         private ComboBox cmbVitesTipi;
         private Button btnModelEkle;

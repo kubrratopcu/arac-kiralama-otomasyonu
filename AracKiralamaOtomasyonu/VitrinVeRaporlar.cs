@@ -1,116 +1,475 @@
 using System.Data;
-using System.Diagnostics;
 using System.Drawing.Drawing2D;
 
 namespace AracKiralamaOtomasyonu;
 
+internal sealed record VitrinSecimi(DateOnly Alis, DateOnly Teslim, int? TeslimSubesi);
+
 internal sealed class AracVitrini : Form
 {
-    private readonly ComboBox marka = new() { Width = 124, DropDownStyle = ComboBoxStyle.DropDownList };
-    private readonly ComboBox sube = new() { Width = 144, DropDownWidth = 210, DropDownStyle = ComboBoxStyle.DropDownList };
-    private readonly ComboBox durum = new() { Width = 116, DropDownStyle = ComboBoxStyle.DropDownList };
-    private readonly TextBox arama = new() { Width = 155, PlaceholderText = "Marka, model veya plaka", MaxLength = 100, AccessibleName = "Ara" };
-    private readonly FlowLayoutPanel kartlar = new() { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(18) };
-    private readonly Label sonuc = FiloArayuzu.Etiket("");
+    private readonly ComboBox alisSubesi = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly ComboBox teslimSubesi = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly DateTimePicker alisTarihi = new() { Format = DateTimePickerFormat.Short };
+    private readonly DateTimePicker teslimTarihi = new() { Format = DateTimePickerFormat.Short };
+    private readonly ComboBox marka = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly ComboBox vites = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly ComboBox kasa = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly ComboBox durum = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly TextBox arama = new() { PlaceholderText = "Marka, model veya plaka", MaxLength = 100 };
+    private readonly Label sonuc = FiloArayuzu.Etiket("Araçlar yükleniyor…", true);
+    private readonly TableLayoutPanel kartlar = Yatay(50, 50);
+    private readonly Panel kaydirma = new() { AutoScroll = true, Dock = DockStyle.Fill };
+    private bool gorselKontroluBekliyor;
+    private const int SayfaBoyutu = 8;
     private readonly int? musteriId;
+    private readonly Button dahaFazla;
+    private readonly CancellationTokenSource pencereIptali = new();
+    private CancellationTokenSource? aramaIptali;
+    private DataTable? sonucVerisi;
+    private VitrinSecimi? sonSecim;
+    private int gosterilen;
+    private bool filtrelerHazir;
 
     internal AracVitrini(int? baslangicSubesi = null) : this(baslangicSubesi, null) { }
 
     internal AracVitrini(int? baslangicSubesi, int? musteriId)
     {
         this.musteriId = musteriId;
-        FiloArayuzu.Pencere(this, "Araç vitrini", 1080, 650);
-        int birim = Math.Max(16, Font.Height);
-        marka.Width = birim * 6;
-        sube.Width = birim * 8;
-        sube.DropDownWidth = birim * 12;
-        durum.Width = birim * 5;
-        arama.Width = birim * 9;
-        kartlar.Padding = new Padding(birim, birim / 2, birim, birim);
-        var filtre = FiloArayuzu.Akis();
-        filtre.Dock = DockStyle.Top;
-        filtre.BackColor = Color.White;
-        filtre.Padding = new Padding(birim, 8, birim, 12);
-        var filtrele = FiloArayuzu.Dugme("Filtrele", Yenile, true);
-        var temizle = FiloArayuzu.Dugme("Temizle", Temizle);
-        filtrele.Margin = temizle.Margin = new Padding(3, birim, 3, 2);
-        filtre.Controls.AddRange([FiltreAlani("Marka", marka), FiltreAlani("Şube", sube),
-            FiltreAlani("Durum", durum), FiltreAlani("Ara", arama), filtrele, temizle]);
-        durum.Items.AddRange(["Tümü", "Müsait", "Kirada", "Bakımda"]);
-        durum.SelectedIndex = 0;
-        AcceptButton = filtrele;
-        var ust = FiloArayuzu.Akis();
-        ust.Dock = DockStyle.Top;
-        ust.Padding = new Padding(birim, 12, birim, 10);
-        ust.BackColor = ArayuzTema.SecimZemini;
-        var vitrinBasligi = FiloArayuzu.Etiket("Araç vitrini", true);
-        vitrinBasligi.ForeColor = ArayuzTema.Metin;
-        ust.Controls.Add(vitrinBasligi);
-        sonuc.Margin = new Padding(8, 17, 0, 0);
-        sonuc.ForeColor = ArayuzTema.Metin;
-        sonuc.BackColor = ArayuzTema.VurguZemini;
-        sonuc.Padding = new Padding(8, 2, 8, 2);
-        ust.Controls.Add(sonuc);
-        kartlar.ClientSizeChanged += (_, _) => AracKartlari.Boyutlandir(kartlar);
-        Controls.Add(kartlar);
-        Controls.Add(filtre);
-        Controls.Add(ust);
-        Shown += (_, _) => FiloArayuzu.Islem(this, () =>
+        Disposed += KaynaklariBirak;
+        void KaynaklariBirak(object? sender, EventArgs e)
         {
-            FiloArayuzu.Bagla(marka, TumunuEkle(FiloVeri.Markalar()));
-            FiloArayuzu.Bagla(sube, TumunuEkle(FiloVeri.Subeler()));
-            if (baslangicSubesi is int id)
-            {
-                sube.SelectedValue = id;
-                if (sube.SelectedIndex < 0) sube.SelectedIndex = 0;
-            }
-            Yenile();
-        });
-    }
-
-    private static Control FiltreAlani(string ad, Control alan)
-    {
-        alan.AccessibleName = ad;
-        alan.Margin = Padding.Empty;
-        var etiket = FiloArayuzu.Etiket(ad);
-        etiket.Margin = new Padding(0, 0, 0, 4);
-        var grup = new FlowLayoutPanel
+            Disposed -= KaynaklariBirak;
+            var devamEden = aramaIptali;
+            aramaIptali = null;
+            devamEden?.Cancel();
+            pencereIptali.Cancel();
+            pencereIptali.Dispose();
+            sonucVerisi?.Dispose();
+        }
+        FiloArayuzu.Pencere(this, "Araç vitrini", 1170, 760);
+        MinimumSize = new Size(790, 520);
+        alisTarihi.MinDate = teslimTarihi.MinDate = DateTime.Today;
+        alisTarihi.Value = DateTime.Today;
+        teslimTarihi.Value = DateTime.Today.AddDays(1);
+        alisTarihi.ValueChanged += (_, _) =>
         {
-            AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            FlowDirection = FlowDirection.TopDown, WrapContents = false,
-            Margin = new Padding(3, 0, 10, 6)
+            if (teslimTarihi.Value.Date <= alisTarihi.Value.Date)
+                teslimTarihi.Value = alisTarihi.Value.Date.AddDays(1);
         };
-        grup.Controls.AddRange([etiket, alan]);
-        return grup;
+
+        var sayfa = Dikey();
+        sayfa.Dock = DockStyle.None;
+        sayfa.Anchor = AnchorStyles.Top;
+
+        var baslik = (YuzeyKarti)Yatay(true, 100);
+        baslik.BackColor = ArayuzTema.Grafit;
+        baslik.Kapak = true;
+        baslik.Padding = new Padding(24, 20, 24, 18);
+        baslik.Margin = new Padding(0, 0, 0, 10);
+        var vitrinBasligi = FiloArayuzu.Etiket("Ankara araç kiralama", true);
+        vitrinBasligi.ForeColor = Color.White;
+        vitrinBasligi.BackColor = Color.Transparent;
+        vitrinBasligi.Font = new Font("Segoe UI Semibold", 24F);
+        Satir(baslik, vitrinBasligi);
+        var yonerge = FiloArayuzu.Etiket("Alış şubeni ve tarihleri seçerek filodaki araçları karşılaştır.");
+        yonerge.ForeColor = ArayuzTema.KoyuPanelMetni;
+        yonerge.BackColor = Color.Transparent;
+        Satir(baslik, yonerge);
+        Satir(sayfa, baslik);
+
+        var plan = Yatay(true, 23, 23, 17, 17, 20);
+        plan.BackColor = Color.White;
+        plan.Padding = new Padding(14, 12, 8, 12);
+        plan.Margin = new Padding(0, 0, 0, 18);
+        plan.Controls.Add(Alan("Alış şubesi", alisSubesi), 0, 0);
+        plan.Controls.Add(Alan("Teslim şubesi", teslimSubesi), 1, 0);
+        plan.Controls.Add(Alan("Alış tarihi", alisTarihi), 2, 0);
+        plan.Controls.Add(Alan("Teslim tarihi", teslimTarihi), 3, 0);
+        var ara = FiloArayuzu.Dugme("Araç ara", Yenile, true);
+        ara.Dock = DockStyle.Bottom;
+        ara.Margin = new Padding(4, 0, 6, 8);
+        plan.Controls.Add(ara, 4, 0);
+        AcceptButton = ara;
+        Satir(sayfa, plan);
+
+        var icerik = Yatay(22, 78);
+        var filtreler = Yatay(true, 100);
+        filtreler.BackColor = Color.White;
+        filtreler.Padding = new Padding(14, 10, 12, 14);
+        filtreler.Margin = new Padding(0, 0, 14, 0);
+        filtreler.Dock = DockStyle.Top;
+        Satir(filtreler, FiloArayuzu.Etiket("Filtreler", true));
+        Satir(filtreler, Alan("Araç adı veya plaka", arama));
+        Satir(filtreler, Alan("Marka", marka));
+        Satir(filtreler, Alan("Vites tipi", vites));
+        Satir(filtreler, Alan("Kasa tipi", kasa));
+        Satir(filtreler, Alan("Araç durumu", durum));
+        var sifirla = FiloArayuzu.Dugme("Filtreleri temizle", Temizle);
+        sifirla.Margin = new Padding(0, 6, 0, 0);
+        Satir(filtreler, sifirla);
+        icerik.Controls.Add(filtreler, 0, 0);
+
+        var liste = Dikey();
+        sonuc.Margin = new Padding(0, 0, 0, 10);
+        Satir(liste, sonuc);
+        Satir(liste, kartlar);
+        kartlar.ClientSizeChanged += (_, _) => KartSutunlariniAyarla();
+        dahaFazla = FiloArayuzu.Dugme("Daha fazla araç göster", SonrakiAraclariGoster);
+        dahaFazla.Visible = false;
+        Satir(liste, dahaFazla);
+        icerik.Controls.Add(liste, 1, 0);
+        Satir(sayfa, icerik);
+        kaydirma.Controls.Add(sayfa);
+        Controls.Add(kaydirma);
+        void Boyutlandir()
+        {
+            int pay = 18 * DeviceDpi / 96;
+            int genislik = Math.Max(1, kaydirma.ClientSize.Width - 2 * pay - SystemInformation.VerticalScrollBarWidth);
+            int sayfaGenisligi = Math.Min(1210 * DeviceDpi / 96, genislik);
+            sayfa.MaximumSize = new Size(sayfaGenisligi, 0);
+            sayfa.Width = sayfaGenisligi;
+            int x = Math.Max(pay, (kaydirma.ClientSize.Width - sayfa.Width) / 2);
+            sayfa.Location = new Point(x, pay + kaydirma.AutoScrollPosition.Y);
+        }
+        kaydirma.ClientSizeChanged += (_, _) =>
+        {
+            Boyutlandir();
+            GorselKontrolunuPlanla();
+        };
+        kaydirma.Scroll += (_, _) => GorselKontrolunuPlanla();
+        sayfa.LocationChanged += (_, _) => GorselKontrolunuPlanla();
+        DpiChanged += (_, _) => Boyutlandir();
+        Boyutlandir();
+
+        durum.Items.AddRange(["Müsait", "Tüm durumlar", "Kirada", "Bakımda"]);
+        durum.SelectedIndex = 0;
+        Shown += async (_, _) =>
+        {
+            CancellationToken iptal = pencereIptali.Token;
+            plan.Enabled = filtreler.Enabled = false;
+            AraclariYukle(baslangicSubesi);
+            try
+            {
+                using var secenekler = await FiloVeri.VitrinFiltreleriAsync(iptal);
+                if (iptal.IsCancellationRequested || IsDisposed || Disposing) return;
+
+                FiloArayuzu.Bagla(marka, FiltreTablosu(secenekler, "marka", "Tümü"));
+                FiloArayuzu.Bagla(alisSubesi, FiltreTablosu(secenekler, "sube", "Tüm şubeler"));
+                FiloArayuzu.Bagla(teslimSubesi, FiltreTablosu(secenekler, "sube", "Alış şubesiyle aynı"));
+                SecenekleriDoldur(vites, secenekler, "vites");
+                SecenekleriDoldur(kasa, secenekler, "kasa");
+                if (baslangicSubesi is int id)
+                {
+                    alisSubesi.SelectedValue = id;
+                    if (alisSubesi.SelectedIndex < 0) alisSubesi.SelectedIndex = 0;
+                }
+                foreach (ComboBox filtre in new[] { marka, vites, kasa, durum })
+                    filtre.SelectionChangeCommitted += (_, _) => Yenile();
+                filtrelerHazir = true;
+                plan.Enabled = filtreler.Enabled = true;
+                if (baslangicSubesi.HasValue && SeciliId(alisSubesi) is null) Yenile();
+            }
+            catch (OperationCanceledException) when (iptal.IsCancellationRequested) { }
+            catch (Exception hata) when (hata is Npgsql.NpgsqlException or TypeInitializationException)
+            {
+                if (!iptal.IsCancellationRequested && !IsDisposed && !Disposing)
+                    sonuc.Text = "Filtreler yüklenemedi. Bağlantıyı kontrol edip vitrini yeniden açın.";
+            }
+        };
     }
 
-    private static DataTable TumunuEkle(DataTable tablo)
+    private static TableLayoutPanel Dikey() => Yatay(100);
+
+    private static TableLayoutPanel Yatay(params int[] oranlar) => Yatay(false, oranlar);
+
+    private static TableLayoutPanel Yatay(bool kart, params int[] oranlar)
     {
-        var satir = tablo.NewRow();
-        satir["id"] = 0;
-        satir["ad"] = "Tümü";
-        tablo.Rows.InsertAt(satir, 0);
+        TableLayoutPanel duzen = kart ? new YuzeyKarti() : new TableLayoutPanel();
+        duzen.AutoSize = true;
+        duzen.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        duzen.Dock = DockStyle.Top;
+        duzen.ColumnCount = oranlar.Length;
+        duzen.RowCount = 0;
+        duzen.Margin = Padding.Empty;
+        foreach (int oran in oranlar) duzen.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, oran));
+        return duzen;
+    }
+
+    private static void Satir(TableLayoutPanel duzen, Control kontrol)
+    {
+        kontrol.Dock = DockStyle.Top;
+        int satir = duzen.RowCount++;
+        duzen.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        duzen.Controls.Add(kontrol, 0, satir);
+    }
+
+    private static TableLayoutPanel Alan(string ad, Control kontrol)
+    {
+        var kutu = Dikey();
+        kutu.Margin = new Padding(0, 0, 8, 8);
+        var etiket = FiloArayuzu.Etiket(ad);
+        etiket.ForeColor = ArayuzTema.Soluk;
+        etiket.Margin = new Padding(0, 0, 0, 5);
+        kontrol.AccessibleName = ad;
+        kontrol.Margin = Padding.Empty;
+        Satir(kutu, etiket);
+        Satir(kutu, kontrol);
+        return kutu;
+    }
+
+    private static DataTable FiltreTablosu(DataTable kaynak, string tur, string ilkSecenek)
+    {
+        var tablo = new DataTable();
+        tablo.Columns.Add("id", typeof(int));
+        tablo.Columns.Add("ad", typeof(string));
+        tablo.Rows.Add(0, ilkSecenek);
+        foreach (DataRow satir in kaynak.Rows)
+            if (satir.Field<string>("tur") == tur) tablo.Rows.Add(satir["id"], satir["ad"]);
         return tablo;
+    }
+
+    private static void SecenekleriDoldur(ComboBox kutu, DataTable veri, string tur)
+    {
+        kutu.Items.Add("Tümü");
+        kutu.Items.AddRange(veri.AsEnumerable().Where(satir => satir.Field<string>("tur") == tur)
+            .Select(satir => satir.Field<string>("ad")).OfType<string>()
+            .Where(deger => deger.Length > 0).Order().ToArray());
+        kutu.SelectedIndex = 0;
     }
 
     private void Temizle()
     {
-        if (marka.Items.Count > 0) marka.SelectedIndex = 0;
-        if (sube.Items.Count > 0) sube.SelectedIndex = 0;
-        durum.SelectedIndex = 0;
+        foreach (ComboBox filtre in new[] { marka, vites, kasa, durum })
+            filtre.SelectedIndex = 0;
         arama.Clear();
         Yenile();
     }
 
-    private void Yenile() => FiloArayuzu.Islem(this, () =>
-    {
-        string? kod = durum.SelectedIndex switch { 1 => "MUSAIT", 2 => "KIRADA", 3 => "BAKIMDA", _ => null };
-        var veri = FiloVeri.Araclar(marka.SelectedValue is int m && m != 0 ? m : null,
-            sube.SelectedValue is int s && s != 0 ? s : null, kod, arama.Text.Trim());
+    private static int? SeciliId(ComboBox kutu) => kutu.SelectedValue is int id && id > 0 ? id : null;
+    private static string? SeciliMetin(ComboBox kutu) => kutu.SelectedIndex > 0 ? kutu.SelectedItem as string : null;
 
-        AracKartlari.Doldur(kartlar, veri, this, "Filtrelere uyan araç bulunamadı.", musteriId);
-        sonuc.Text = $"{veri.Rows.Count} araç";
-    });
+    private void Yenile()
+    {
+        if (filtrelerHazir) AraclariYukle(SeciliId(alisSubesi));
+    }
+
+    private async void AraclariYukle(int? alisSubeId)
+    {
+        if (IsDisposed || Disposing) return;
+        if (teslimTarihi.Value.Date <= alisTarihi.Value.Date)
+        {
+            FiloArayuzu.Bilgi(this, "Teslim tarihi alış tarihinden sonra olmalı.");
+            return;
+        }
+
+        var oncekiArama = aramaIptali;
+        using var aramaIslemi = new CancellationTokenSource();
+        aramaIptali = aramaIslemi;
+        oncekiArama?.Cancel();
+        CancellationToken iptal = aramaIslemi.Token;
+        sonuc.Text = "Araçlar yükleniyor…";
+        kartlar.Enabled = dahaFazla.Enabled = false;
+        DataTable? veri = null;
+        try
+        {
+            var secim = new VitrinSecimi(DateOnly.FromDateTime(alisTarihi.Value),
+                DateOnly.FromDateTime(teslimTarihi.Value), SeciliId(teslimSubesi));
+            string? kod = durum.SelectedIndex switch { 0 => "MUSAIT", 2 => "KIRADA", 3 => "BAKIMDA", _ => null };
+            veri = await FiloVeri.VitrinAraclariAsync(SeciliId(marka), alisSubeId, kod,
+                arama.Text.Trim(), SeciliMetin(vites), SeciliMetin(kasa), secim, iptal);
+            await this.InvokeAsync(() =>
+            {
+                if (iptal.IsCancellationRequested || IsDisposed || Disposing) return;
+                var yeniVeri = veri!;
+                veri = null;
+                SonuclariGoster(yeniVeri, secim);
+            }, iptal);
+        }
+        catch (OperationCanceledException) when (iptal.IsCancellationRequested) { }
+        catch (InvalidOperationException) when (iptal.IsCancellationRequested || IsDisposed || Disposing) { }
+        catch (Exception hata) when (hata is Npgsql.NpgsqlException or TypeInitializationException)
+        {
+            await AramaArayuzunuGuncelleAsync(() =>
+            {
+                if (!iptal.IsCancellationRequested)
+                    sonuc.Text = sonucVerisi is null ? "Araçlar yüklenemedi. Tekrar araç arayın."
+                        : "Liste yenilenemedi. Önceki sonuçlar gösteriliyor.";
+            });
+        }
+        finally
+        {
+            veri?.Dispose();
+            await AramaArayuzunuGuncelleAsync(() =>
+            {
+                if (aramaIptali != aramaIslemi) return;
+                aramaIptali = null;
+                kartlar.Enabled = dahaFazla.Enabled = true;
+            });
+        }
+    }
+
+    private async Task AramaArayuzunuGuncelleAsync(Action eylem)
+    {
+        if (IsDisposed || Disposing || !IsHandleCreated) return;
+        try { await this.InvokeAsync(eylem); }
+        catch (InvalidOperationException) when (IsDisposed || Disposing || !IsHandleCreated) { }
+    }
+
+    private void SonuclariGoster(DataTable veri, VitrinSecimi secim)
+    {
+        kartlar.SuspendLayout();
+        try
+        {
+            foreach (Control eski in kartlar.Controls.Cast<Control>().ToArray()) eski.Dispose();
+            sonucVerisi?.Dispose();
+            sonucVerisi = veri;
+            sonSecim = secim;
+            gosterilen = 0;
+            kartlar.RowStyles.Clear();
+            kartlar.RowCount = 0;
+            if (veri.Rows.Count == 0)
+            {
+                var bos = FiloArayuzu.Etiket("Bu şube, tarih veya filtrelere uyan araç bulunamadı.");
+                Satir(kartlar, bos);
+                kartlar.SetColumnSpan(bos, kartlar.ColumnCount);
+            }
+            SonrakiAraclariGoster();
+        }
+        finally { kartlar.ResumeLayout(); }
+    }
+
+    private void SonrakiAraclariGoster()
+    {
+        if (sonucVerisi is null || sonSecim is null) return;
+
+        int toplam = sonucVerisi.Rows.Count;
+        int bitis = Math.Min(gosterilen + SayfaBoyutu, toplam);
+        kartlar.SuspendLayout();
+        try
+        {
+            while (gosterilen < bitis)
+            {
+                int sutun = gosterilen % kartlar.ColumnCount;
+                int satir = gosterilen / kartlar.ColumnCount;
+                if (sutun == 0)
+                {
+                    kartlar.RowCount++;
+                    kartlar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                }
+                kartlar.Controls.Add(SonucKarti(sonucVerisi.Rows[gosterilen], sonSecim), sutun, satir);
+                gosterilen++;
+            }
+        }
+        finally { kartlar.ResumeLayout(); }
+
+        GorselKontrolunuPlanla();
+        dahaFazla.Visible = gosterilen < toplam;
+        sonuc.Text = gosterilen < toplam
+            ? $"{toplam} araç bulundu · {gosterilen} gösteriliyor"
+            : $"{toplam} araç bulundu";
+    }
+
+    private void GorselKontrolunuPlanla()
+    {
+        if (gorselKontroluBekliyor || !IsHandleCreated || IsDisposed || Disposing) return;
+        gorselKontroluBekliyor = true;
+        BeginInvoke(() =>
+        {
+            gorselKontroluBekliyor = false;
+            if (IsDisposed || Disposing) return;
+
+            Rectangle gorunen = kaydirma.RectangleToScreen(kaydirma.ClientRectangle);
+            gorunen.Inflate(0, LogicalToDeviceUnits(160));
+            foreach (Control kart in kartlar.Controls)
+                foreach (var fotograf in kart.Controls.OfType<AracGorseli>())
+                    if (gorunen.IntersectsWith(fotograf.RectangleToScreen(fotograf.ClientRectangle)))
+                        fotograf.YuklemeyiBaslat();
+        });
+    }
+
+    private void KartSutunlariniAyarla()
+    {
+        if (kartlar.ClientSize.Width <= 0) return;
+        int hedef = kartlar.ClientSize.Width >= LogicalToDeviceUnits(930) ? 3
+            : kartlar.ClientSize.Width >= LogicalToDeviceUnits(540) ? 2 : 1;
+        if (kartlar.ColumnCount == hedef) return;
+
+        kartlar.SuspendLayout();
+        try
+        {
+            kartlar.ColumnCount = hedef;
+            kartlar.ColumnStyles.Clear();
+            for (int i = 0; i < hedef; i++)
+                kartlar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / hedef));
+
+            if (sonucVerisi?.Rows.Count == 0 && kartlar.Controls.Count == 1)
+            {
+                kartlar.SetColumnSpan(kartlar.Controls[0], hedef);
+                return;
+            }
+
+            for (int i = 0; i < kartlar.Controls.Count; i++)
+                kartlar.SetCellPosition(kartlar.Controls[i], new TableLayoutPanelCellPosition(i % hedef, i / hedef));
+            kartlar.RowCount = (kartlar.Controls.Count + hedef - 1) / hedef;
+            kartlar.RowStyles.Clear();
+            for (int i = 0; i < kartlar.RowCount; i++)
+                kartlar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        }
+        finally { kartlar.ResumeLayout(); }
+        GorselKontrolunuPlanla();
+    }
+
+    private Control SonucKarti(DataRow satir, VitrinSecimi secim)
+    {
+        var kart = Yatay(true, 100);
+        kart.Dock = DockStyle.Fill;
+        kart.BackColor = Color.White;
+        kart.Padding = new Padding(12);
+        kart.Margin = new Padding(0, 0, 10, 12);
+        var resim = AracKartlari.Kart(satir, this, musteriId, secim, Yenile, gorunurkenYukle: true);
+        resim.Height = LogicalToDeviceUnits(154);
+        resim.Margin = new Padding(0, 0, 0, 4);
+        Satir(kart, resim);
+
+        var ust = Yatay(66, 34);
+        var ad = FiloArayuzu.Etiket(AracKartlari.AracAdi(satir), true);
+        ad.Font = new Font("Segoe UI Semibold", 14F);
+        ad.Dock = DockStyle.Top;
+        ust.Controls.Add(ad, 0, 0);
+        string? kod = satir.Field<string>("durum");
+        var durumEtiketi = FiloArayuzu.Etiket(AracKartlari.DurumAdi(kod));
+        durumEtiketi.ForeColor = kod == "MUSAIT" ? Color.FromArgb(31, 99, 64) : ArayuzTema.Soluk;
+        durumEtiketi.BackColor = kod == "MUSAIT" ? Color.FromArgb(228, 246, 235) : ArayuzTema.NotrYuzey;
+        durumEtiketi.Padding = new Padding(4, 2, 4, 2);
+        durumEtiketi.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        ust.Controls.Add(durumEtiketi, 1, 0);
+        Satir(kart, ust);
+
+        var ozellikler = FiloArayuzu.Etiket(string.Join(" · ", new[] { "yakit_tipi", "vites_tipi", "kasa_tipi" }
+            .Select(sutun => satir.Field<string>(sutun)).Where(metin => !string.IsNullOrWhiteSpace(metin))));
+        Satir(kart, ozellikler);
+        var sube = FiloArayuzu.Etiket(satir.Field<string>("sube_adi") ?? "Şube belirtilmemiş");
+        sube.ForeColor = ArayuzTema.Soluk;
+        Satir(kart, sube);
+
+        var fiyat = Dikey();
+        fiyat.BackColor = ArayuzTema.NotrYuzey;
+        fiyat.Padding = new Padding(6, 0, 6, 4);
+        int gun = secim.Teslim.DayNumber - secim.Alis.DayNumber;
+        var tutar = FiloArayuzu.Etiket($"{satir.Field<decimal>("gunluk_ucret") * gun:N2} ₺", true);
+        tutar.ForeColor = ArayuzTema.VurguKoyu;
+        tutar.Font = new Font("Segoe UI Semibold", 16F);
+        Satir(fiyat, tutar);
+        var donem = FiloArayuzu.Etiket($"{gun} gün · {satir.Field<decimal>("gunluk_ucret"):N2} ₺ / gün");
+        donem.ForeColor = ArayuzTema.Soluk;
+        Satir(fiyat, donem);
+        Satir(kart, fiyat);
+        var incele = FiloArayuzu.Dugme("Aracı incele", () => AracKartlari.DetayiAc(this, satir, musteriId, secim, Yenile, resim), true);
+        incele.Margin = new Padding(0, 8, 0, 0);
+        Satir(kart, incele);
+        return kart;
+    }
+
 }
 
 internal static class AracKartlari
@@ -163,27 +522,42 @@ internal static class AracKartlari
         finally { alan.ResumeLayout(); }
     }
 
-    internal static AracGorseli Kart(DataRow satir, Form pencere, int? musteriId = null)
+    internal static AracGorseli Kart(DataRow satir, Form pencere, int? musteriId = null, VitrinSecimi? secim = null, Action? kiralandi = null,
+        bool gorunurkenYukle = false)
     {
-        string ad = AracAdi(satir);
-        var foto = new AracGorseli(GorselAdresi(satir), $"{ad}, {satir["plaka"]} – araç detayları");
-        foto.Click += (_, _) =>
+        var foto = new AracGorseli(GorselAdresi(satir), $"{AracAdi(satir)}, {satir["plaka"]} – araç detayları")
         {
-            using var detay = new Form();
-            DetayiKur(detay, satir, ad, musteriId);
-            detay.ShowDialog(pencere);
+            GorunurkenYukle = gorunurkenYukle
         };
+        foto.Click += (_, _) => DetayiAc(pencere, satir, musteriId, secim, kiralandi, foto);
         return foto;
     }
 
-    private static void DetayiKur(Form detay, DataRow satir, string ad, int? musteriId)
+    internal static void DetayiAc(Form pencere, DataRow satir, int? musteriId, VitrinSecimi? secim, Action? kiralandi = null,
+        AracGorseli? kaynak = null)
     {
-        FiloArayuzu.Pencere(detay, "Araç detayları", 810, 625);
+        using var detay = new Form();
+        var gorsel = DetayiKur(detay, satir, AracAdi(satir), musteriId, secim);
+        if (kaynak is not null) gorsel.FotografiDevral(kaynak);
+        if (detay.ShowDialog(pencere) == DialogResult.OK) kiralandi?.Invoke();
+    }
+
+    private static AracGorseli DetayiKur(Form detay, DataRow satir, string ad, int? musteriId, VitrinSecimi? secim)
+    {
+        FiloArayuzu.Pencere(detay, "Araç detayları", 940, 700);
+        detay.Load += (_, _) =>
+        {
+            var alan = Screen.FromControl(detay).WorkingArea;
+            detay.MinimumSize = new Size(Math.Min(detay.LogicalToDeviceUnits(640), alan.Width),
+                Math.Min(detay.LogicalToDeviceUnits(470), alan.Height));
+            detay.Size = new Size(Math.Min(detay.LogicalToDeviceUnits(940), alan.Width),
+                Math.Min(detay.LogicalToDeviceUnits(700), alan.Height));
+        };
         var kaydirma = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(16) };
-        var govde = new TableLayoutPanel
+        var govde = new YuzeyKarti
         {
             AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Top,
-            BackColor = Color.White, Padding = new Padding(14), ColumnCount = 2
+            BackColor = Color.White, Padding = new Padding(16), ColumnCount = 2
         };
         govde.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 37F));
         govde.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 63F));
@@ -195,10 +569,10 @@ internal static class AracKartlari
         };
         kapak.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 57));
         kapak.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 43));
-        var gorsel = new AracGorseli(GorselAdresi(satir), kapla: true)
-        {
-            MinimumSize = new Size(0, 215), Dock = DockStyle.Fill, Margin = new Padding(0, 0, 16, 0)
-        };
+        var adres = GorselAdresi(satir);
+        var gorsel = AracGorseli.Onizleme(adres, ad);
+        gorsel.MinimumSize = new Size(0, 250);
+        gorsel.Margin = new Padding(0, 0, 16, 0);
         kapak.Controls.Add(gorsel, 0, 0);
 
         var ozet = new TableLayoutPanel
@@ -217,13 +591,21 @@ internal static class AracKartlari
         ozet.Controls.Add(baslik);
         ozet.Controls.Add(durum);
         ozet.Controls.Add(fiyat);
+        if (secim is not null)
+        {
+            int gun = secim.Teslim.DayNumber - secim.Alis.DayNumber;
+            var toplam = FiloArayuzu.Etiket($"{gun} gün için {satir.Field<decimal>("gunluk_ucret") * gun:N2} ₺");
+            toplam.ForeColor = ArayuzTema.Soluk;
+            ozet.Controls.Add(toplam);
+        }
 
         if (musteriId is int kullaniciId && durumKodu == "MUSAIT")
         {
             var kirala = FiloArayuzu.Dugme("Bu aracı kirala", () =>
             {
-                using var form = new KiralamaForm(kullaniciId, satir.Field<int>("arac_id"));
-                form.ShowDialog(detay);
+                using var form = new KiralamaForm(kullaniciId, satir.Field<int>("arac_id"), secim);
+                if (form.ShowDialog(detay) == DialogResult.OK)
+                    detay.DialogResult = DialogResult.OK;
             }, true);
             ozet.Controls.Add(kirala);
         }
@@ -241,14 +623,8 @@ internal static class AracKartlari
         alt.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         alt.Margin = Padding.Empty;
         alt.Padding = new Padding(0, 8, 0, 0);
-        if (GorselAdresi(satir) is Uri adres)
-        {
-            alt.Controls.Add(FiloArayuzu.Dugme("Görseli aç", () =>
-            {
-                try { Process.Start(new ProcessStartInfo(AracGorseli.YerelFotografYolu(adres) ?? adres.AbsoluteUri) { UseShellExecute = true }); }
-                catch (System.ComponentModel.Win32Exception) { FiloArayuzu.Bilgi(detay, "Görsel açılamadı."); }
-            }));
-        }
+        if (adres is not null)
+            alt.Controls.Add(FiloArayuzu.Dugme("Fotoğrafı büyüt", () => gorsel.Buyut(ad)));
         var kapat = FiloArayuzu.Dugme("Kapat", detay.Close);
         kapat.DialogResult = DialogResult.Cancel;
         detay.CancelButton = kapat;
@@ -276,9 +652,11 @@ internal static class AracKartlari
             bilgi.Font = new Font("Segoe UI Semibold", 10F);
             govde.Controls.Add(bilgi, 1, satirNo);
         }
+
+        return gorsel;
     }
 
-    private static string AracAdi(DataRow satir)
+    internal static string AracAdi(DataRow satir)
     {
         string[] parcalar = [satir.Field<string>("marka_adi") ?? "", satir.Field<string>("model_adi") ?? ""];
         string ad = string.Join(" ", parcalar.Where(parca => !string.IsNullOrWhiteSpace(parca)));
@@ -290,11 +668,22 @@ internal static class AracKartlari
 
     private static string Fiyat(DataRow satir) => $"{satir.Field<decimal>("gunluk_ucret"):N2} ₺ / gün";
 
-    internal static Uri? GorselAdresi(DataRow satir) =>
-        Uri.TryCreate(satir.Field<string>("gorsel_url"), UriKind.Absolute, out var adres)
-        && adres.Scheme == Uri.UriSchemeHttps && adres.UserInfo.Length == 0 ? adres : null;
+    internal static Uri? GorselAdresi(DataRow satir)
+    {
+        // Eski kurulumlarda iki örnek araç yanlış fotoğrafla kaydedilmişti.
+        string? gorsel = (satir.Field<string>("plaka"), satir.Field<string>("gorsel_url")) switch
+        {
+            ("06 ABC 101", "https://images.unsplash.com/photo-1621007947382-bb3c3994e3fb?w=500") =>
+                "https://upload.wikimedia.org/wikipedia/commons/8/88/Renault_Clio_V_%2848049695191%29.jpg",
+            ("06 XYZ 202", "https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?w=500") =>
+                "https://upload.wikimedia.org/wikipedia/commons/e/e6/Fiat_Tipo_Sedan_F.jpg",
+            (_, var url) => url
+        };
+        return Uri.TryCreate(gorsel, UriKind.Absolute, out var adres)
+            && adres.Scheme == Uri.UriSchemeHttps && adres.UserInfo.Length == 0 ? adres : null;
+    }
 
-    private static string DurumAdi(string? kod) => kod switch
+    internal static string DurumAdi(string? kod) => kod switch
     {
         "MUSAIT" => "Müsait", "KIRADA" => "Kirada", "BAKIMDA" => "Bakımda", _ => "Belirtilmemiş"
     };
@@ -313,12 +702,15 @@ internal sealed class AracGorseli : Button
 
     private readonly CancellationTokenSource iptal = new();
     private readonly Uri? adres;
-    private readonly System.Windows.Forms.Timer? animasyon;
+    private readonly bool etkilesimli;
     private Bitmap? fotograf;
+    private Bitmap? cizimFotografi;
+    private bool fotografYuklemeBasladi;
+    [System.ComponentModel.DefaultValue(false)]
+    internal bool GorunurkenYukle { get; init; }
     private bool uzerinde;
     private bool basili;
     private bool aciliyor;
-    private float vurgu;
 
     private readonly bool kapla;
 
@@ -326,6 +718,7 @@ internal sealed class AracGorseli : Button
     {
         this.adres = adres;
         this.kapla = kapla;
+        etkilesimli = detayAdi is not null;
         FlatStyle = FlatStyle.Flat;
         FlatAppearance.BorderSize = 0;
         TabStop = detayAdi is not null;
@@ -339,38 +732,26 @@ internal sealed class AracGorseli : Button
         }
 
         Cursor = Cursors.Hand;
-        animasyon = new System.Windows.Forms.Timer { Interval = 15 };
-        animasyon.Tick += (_, _) =>
-        {
-            float hedef = uzerinde ? 1F : 0F;
-            vurgu += (hedef - vurgu) * 0.28F;
-            if (Math.Abs(hedef - vurgu) < 0.02F)
-            {
-                vurgu = hedef;
-                animasyon.Stop();
-            }
-            Invalidate();
-        };
     }
 
     protected override void OnMouseEnter(EventArgs e)
     {
         base.OnMouseEnter(e);
         uzerinde = true;
-        animasyon?.Start();
+        if (etkilesimli) Invalidate();
     }
 
     protected override void OnMouseLeave(EventArgs e)
     {
         base.OnMouseLeave(e);
         uzerinde = false;
-        animasyon?.Start();
+        if (etkilesimli) Invalidate();
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
-        basili = animasyon is not null && e.Button == MouseButtons.Left;
+        basili = etkilesimli && e.Button == MouseButtons.Left;
         Invalidate();
     }
 
@@ -389,15 +770,13 @@ internal sealed class AracGorseli : Button
         Invalidate();
     }
 
-    protected override async void OnClick(EventArgs e)
+    protected override void OnClick(EventArgs e)
     {
-        if (animasyon is null || aciliyor) return;
+        if (!etkilesimli || aciliyor) return;
         aciliyor = true;
         Invalidate();
         try
         {
-            // Detay açılmadan önce basma efektinin çizilmesine zaman ver.
-            await Task.Delay(95);
             if (!IsDisposed && Enabled) base.OnClick(e);
         }
         finally
@@ -414,6 +793,8 @@ internal sealed class AracGorseli : Button
         // Örnek filo fotoğrafları internet bağlantısı olmadan da açılır.
         string? dosya = Uri.UnescapeDataString(Path.GetFileName(adres.AbsolutePath)) switch
         {
+            "Renault_Clio_V_(48049695191).jpg" => "renault-clio.jpg",
+            "Fiat_Tipo_Sedan_F.jpg" => "fiat-egea.jpg",
             "2021_Dacia_Duster_(facelift)-_front_angle_view.jpg" => "dacia-duster.jpg",
             "2019-2021HondaCivicSedan.jpg" => "honda-civic.jpg",
             "2020_Peugeot_208_GT_Line_Front.jpg" or "960px-2020_Peugeot_208_GT_Line_Front.jpg" => "peugeot-208.jpg",
@@ -443,40 +824,126 @@ internal sealed class AracGorseli : Button
         return File.Exists(yol) ? yol : null;
     }
 
-    protected override async void OnHandleCreated(EventArgs e)
+    private bool TamFotograf { get; init; }
+    private event EventHandler? FotografYuklemeTamamlandi;
+    private Form? fotografPenceresi;
+
+    internal static AracGorseli Onizleme(Uri? adres, string baslik)
+    {
+        var sonuc = new AracGorseli(adres, adres is null ? null : "Fotoğrafı büyüt")
+        {
+            Dock = DockStyle.Fill, TamFotograf = true
+        };
+        if (adres is not null) sonuc.Click += (_, _) => sonuc.Buyut(baslik);
+        return sonuc;
+    }
+
+    internal void Buyut(string baslik)
+    {
+        if (adres is null || FindForm() is not Form sahibi) return;
+
+        if (fotografPenceresi is { IsDisposed: false } acik)
+        {
+            acik.Activate();
+            return;
+        }
+
+        var pencere = new Form { ShowInTaskbar = false };
+        fotografPenceresi = pencere;
+        pencere.FormClosed += (_, _) => fotografPenceresi = null;
+        FiloArayuzu.Pencere(pencere, $"{baslik} — Fotoğraf", 960, 680);
+        pencere.BackColor = ArayuzTema.Grafit;
+        pencere.Padding = new Padding(14);
+        var fotografAlani = new AracGorseli(adres) { Dock = DockStyle.Fill };
+        fotografAlani.FotografiDevral(this);
+        var durum = FiloArayuzu.Etiket(fotografAlani.fotograf is null ? "Fotoğraf yükleniyor…" : "");
+        durum.ForeColor = Color.White;
+        fotografAlani.FotografYuklemeTamamlandi += (_, _) =>
+            durum.Text = fotografAlani.fotograf is null ? "Fotoğraf yüklenemedi." : "";
+
+        var kapat = FiloArayuzu.Dugme("Kapat", pencere.Close);
+        kapat.DialogResult = DialogResult.Cancel;
+        pencere.CancelButton = kapat;
+        var alt = FiloArayuzu.Akis();
+        alt.Dock = DockStyle.Bottom;
+        alt.Padding = new Padding(0, 8, 0, 0);
+        alt.Controls.AddRange([kapat, durum]);
+        pencere.Controls.Add(fotografAlani);
+        pencere.Controls.Add(alt);
+        pencere.Load += (_, _) =>
+        {
+            Rectangle alan = Screen.FromControl(sahibi).WorkingArea;
+            pencere.Size = new Size(Math.Min(pencere.LogicalToDeviceUnits(1050), alan.Width),
+                Math.Min(pencere.LogicalToDeviceUnits(740), alan.Height));
+        };
+        pencere.Show(sahibi);
+    }
+
+    internal void FotografiDevral(AracGorseli kaynak)
+    {
+        if (fotografYuklemeBasladi || adres != kaynak.adres || kaynak.fotograf is not { } mevcut) return;
+        fotograf = (Bitmap)mevcut.Clone();
+        fotografYuklemeBasladi = true;
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
-        if (adres is null || fotograf is not null) return;
+        if (!GorunurkenYukle) YuklemeyiBaslat();
+    }
 
+    internal async void YuklemeyiBaslat()
+    {
+        if (adres is null || fotografYuklemeBasladi || IsDisposed || Disposing) return;
+
+        fotografYuklemeBasladi = true;
+        CancellationToken token = iptal.Token;
         try
+        {
+            Bitmap? yuklenen = await FotografiYukleAsync(adres, token);
+            if (yuklenen is null) return;
+            if (token.IsCancellationRequested || IsDisposed || Disposing)
+            {
+                yuklenen.Dispose();
+                return;
+            }
+
+            fotograf = yuklenen;
+            Invalidate();
+        }
+        catch (Exception hata) when (hata is HttpRequestException or OperationCanceledException
+            or ArgumentException or OutOfMemoryException or IOException or UnauthorizedAccessException
+            or System.Runtime.InteropServices.ExternalException)
+        {
+            // Görsel indirilemezse araç çizimi gösterilmeye devam eder.
+        }
+        finally
+        {
+            if (!token.IsCancellationRequested && !IsDisposed && !Disposing)
+                FotografYuklemeTamamlandi?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private static Task<Bitmap?> FotografiYukleAsync(Uri adres, CancellationToken token) =>
+        Task.Run(async () =>
         {
             if (YerelFotografYolu(adres) is string yol)
             {
                 using var yerel = File.OpenRead(yol);
-                FotografiYukle(yerel);
-                return;
+                return FotografiCoz(yerel);
             }
 
-            using var yanit = await Istemci.GetAsync(adres, iptal.Token);
-            if (!yanit.IsSuccessStatusCode || IsDisposed || Disposing) return;
-            using var akis = await yanit.Content.ReadAsStreamAsync(iptal.Token);
-            if (IsDisposed || Disposing || fotograf is not null) return;
+            using var yanit = await Istemci.GetAsync(adres, token).ConfigureAwait(false);
+            if (!yanit.IsSuccessStatusCode) return null;
+            using var akis = await yanit.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            return FotografiCoz(akis);
+        }, token);
 
-            FotografiYukle(akis);
-        }
-        catch (Exception hata) when (hata is HttpRequestException or OperationCanceledException
-            or ArgumentException or OutOfMemoryException or IOException)
-        {
-            // Görsel indirilemezse araç çizimi gösterilmeye devam eder.
-        }
-    }
-
-    private void FotografiYukle(Stream akis)
+    private static Bitmap? FotografiCoz(Stream akis)
     {
         using var kaynak = System.Drawing.Image.FromStream(akis);
-        if (kaynak.Width > 4096 || kaynak.Height > 4096) return;
-        fotograf = new Bitmap(kaynak);
-        Invalidate();
+        return kaynak.Width > 4096 || kaynak.Height > 4096 ? null : new Bitmap(kaynak);
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -485,11 +952,9 @@ internal sealed class AracGorseli : Button
         g.Clear(Parent?.BackColor ?? ArayuzTema.Zemin);
         if (Width < 4 || Height < 4) return;
 
-        bool etkilesimli = animasyon is not null;
         bool basmaEfekti = basili || aciliyor;
         float kenar = etkilesimli ? 3F : 1F;
         var alan = new RectangleF(kenar, kenar, Width - 2 * kenar, Height - 2 * kenar);
-        if (basmaEfekti) alan.Inflate(-3F, -3F);
         if (alan.Width <= 0 || alan.Height <= 0) return;
 
         float cap = Math.Min(Math.Min(alan.Width, alan.Height), Math.Max(18F, Font.Height * 0.9F));
@@ -511,32 +976,46 @@ internal sealed class AracGorseli : Button
         }
         else
         {
-            float x = alan.Width / fotograf.Width;
-            float y = alan.Height / fotograf.Height;
-            float olcek = etkilesimli || kapla ? Math.Max(x, y) * (1F + vurgu * 0.045F) : Math.Min(x, y);
-            float genislik = fotograf.Width * olcek;
-            float yukseklik = fotograf.Height * olcek;
-            var hedef = new RectangleF(alan.X + (alan.Width - genislik) / 2,
-                alan.Y + (alan.Height - yukseklik) / 2, genislik, yukseklik);
-            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.DrawImage(fotograf, hedef);
+            var hedef = Rectangle.Round(alan);
+            if (cizimFotografi?.Size != hedef.Size)
+                CizimBoyutunuHazirla(hedef.Size);
+            g.DrawImageUnscaled(cizimFotografi!, hedef.Location);
         }
 
-        if (basmaEfekti || vurgu > 0)
+        if (etkilesimli && (basmaEfekti || uzerinde))
         {
-            using var perde = new SolidBrush(Color.FromArgb(basmaEfekti ? 82 : (int)(28 * vurgu), ArayuzTema.Metin));
+            using var perde = new SolidBrush(Color.FromArgb(basmaEfekti ? 82 : 24, ArayuzTema.Metin));
             g.FillRectangle(perde, alan);
         }
-        if (etkilesimli && (vurgu > 0 || Focused))
-            AcmaIsareti(g, alan);
+        if (etkilesimli && (uzerinde || Focused)) AcmaIsareti(g, alan);
         g.Restore(onceki);
 
         if (etkilesimli)
         {
-            using var kalem = new Pen(Focused || vurgu > 0.5 ? ArayuzTema.Vurgu
-                : Color.FromArgb((int)(80 + 130 * vurgu), ArayuzTema.Cizgi), Focused ? 3F : 1.5F);
+            using var kalem = new Pen(Focused || uzerinde ? ArayuzTema.Vurgu : Color.FromArgb(100, ArayuzTema.Cizgi), Focused ? 3F : 1.5F);
             g.DrawPath(kalem, koseler);
         }
+    }
+
+    private void CizimBoyutunuHazirla(Size boyut)
+    {
+        var kaynak = fotograf!;
+        var yeni = new Bitmap(boyut.Width, boyut.Height);
+        using (var g = Graphics.FromImage(yeni))
+        {
+            g.Clear(ArayuzTema.NotrYuzey);
+            g.InterpolationMode = InterpolationMode.HighQualityBilinear;
+            float x = (float)boyut.Width / kaynak.Width;
+            float y = (float)boyut.Height / kaynak.Height;
+            float olcek = !TamFotograf && (etkilesimli || kapla) ? Math.Max(x, y) : Math.Min(x, y);
+            float genislik = kaynak.Width * olcek;
+            float yukseklik = kaynak.Height * olcek;
+            g.DrawImage(kaynak, new RectangleF((boyut.Width - genislik) / 2, (boyut.Height - yukseklik) / 2,
+                genislik, yukseklik));
+        }
+
+        cizimFotografi?.Dispose();
+        cizimFotografi = yeni;
     }
 
     private void AcmaIsareti(Graphics g, RectangleF alan)
@@ -544,7 +1023,7 @@ internal sealed class AracGorseli : Button
         float boy = Math.Min(Font.Height * 1.45F, Math.Min(alan.Width, alan.Height) / 3F);
         float sag = alan.Right - boy * 0.3F;
         float alt = alan.Bottom - boy * 0.3F;
-        int opaklik = Focused ? 255 : (int)(255 * vurgu);
+        const int opaklik = 255;
         using var disk = new SolidBrush(Color.FromArgb((int)(230 * (opaklik / 255F)), ArayuzTema.VurguKoyu));
         using var ok = new Pen(Color.FromArgb(opaklik, Color.White), Math.Max(1.5F, boy / 17F))
         {
@@ -563,7 +1042,7 @@ internal sealed class AracGorseli : Button
     {
         if (disposing && !IsDisposed)
         {
-            animasyon?.Dispose();
+            cizimFotografi?.Dispose();
             iptal.Cancel();
             iptal.Dispose();
             fotograf?.Dispose();

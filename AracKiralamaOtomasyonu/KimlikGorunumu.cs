@@ -33,8 +33,8 @@ internal static class KimlikGorunumu
 
         var ekran = Screen.FromControl(form).WorkingArea;
         form.ClientSize = new Size(
-            Math.Min(Olcek(840), ekran.Width - Olcek(32)),
-            Math.Min(Olcek(kayitEkrani ? 550 : 445), ekran.Height - Olcek(72)));
+            Math.Min(Olcek(960), ekran.Width - Olcek(32)),
+            Math.Min(Olcek(kayitEkrani ? 590 : 490), ekran.Height - Olcek(72)));
 
         var pencere = new TableLayoutPanel
         {
@@ -43,16 +43,16 @@ internal static class KimlikGorunumu
             RowCount = 1,
             Margin = Padding.Empty
         };
-        pencere.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 43F));
-        pencere.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 57F));
+        pencere.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 49F));
+        pencere.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 51F));
         pencere.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
-        var sol = new TableLayoutPanel
+        var sol = new YuzeyKarti
         {
             Dock = DockStyle.Fill,
-            BackColor = ArayuzTema.Grafit,
+            BackColor = ArayuzTema.Grafit, Kapak = true,
             Padding = new Padding(Olcek(26)),
-            Margin = Padding.Empty,
+            Margin = new Padding(Olcek(10), Olcek(10), 0, Olcek(10)),
             ColumnCount = 1,
             RowCount = 4
         };

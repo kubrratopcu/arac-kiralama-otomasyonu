@@ -91,7 +91,7 @@ EXECUTE FUNCTION public.fn_arac_durum_guncelle();
 
 -- 3. STORED PROCEDURE (Tarih çakışması kontrolü ve kiralama oluşturma)
 
-CREATE OR REPLACE PROCEDURE sp_kiralama_olustur(
+CREATE OR REPLACE PROCEDURE public.sp_kiralama_olustur(
     p_kullanici_id INT,
     p_arac_id INT,
     p_alis_sube_id INT,
@@ -102,34 +102,36 @@ CREATE OR REPLACE PROCEDURE sp_kiralama_olustur(
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    v_cakisma_sayisi INT;
-    v_gun_sayisi INT;
     v_gunluk_ucret DECIMAL(10, 2);
-    v_toplam_ucret DECIMAL(10, 2);
 BEGIN
-    IF p_teslim_tarihi <= p_alis_tarihi THEN
-        RAISE EXCEPTION 'Teslim tarihi alış tarihinden sonra olmalıdır!';
+    IF p_alis_tarihi IS NULL OR p_teslim_tarihi IS NULL OR p_teslim_tarihi <= p_alis_tarihi THEN
+        RAISE EXCEPTION 'Teslim tarihi alış tarihinden sonra olmalıdır.';
     END IF;
 
-    -- Tarih çakışması kontrolü
-    SELECT COUNT(*) INTO v_cakisma_sayisi
-    FROM kiralamalar
-    WHERE arac_id = p_arac_id
-      AND kiralama_durumu IN ('ONAY_BEKLIYOR', 'AKTIF')
-      AND (p_alis_tarihi <= teslim_tarihi AND p_teslim_tarihi >= alis_tarihi);
+    -- Aynı araç için eşzamanlı kiralamaları sıraya al.
+    SELECT gunluk_ucret INTO v_gunluk_ucret
+    FROM public.araclar
+    WHERE arac_id = p_arac_id AND durum = 'MUSAIT'
+    FOR NO KEY UPDATE;
 
-    IF v_cakisma_sayisi > 0 THEN
-        RAISE EXCEPTION 'Seçilen tarihler arasında bu araç zaten kiralanmış!';
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Bu araç artık müsait değil.';
     END IF;
 
-    -- Ücret hesaplama
-    v_gun_sayisi := p_teslim_tarihi - p_alis_tarihi;
-    SELECT gunluk_ucret INTO v_gunluk_ucret FROM araclar WHERE arac_id = p_arac_id;
-    v_toplam_ucret := v_gun_sayisi * v_gunluk_ucret;
+    IF EXISTS (
+        SELECT 1 FROM public.kiralamalar
+        WHERE arac_id = p_arac_id
+          AND kiralama_durumu IN ('ONAY_BEKLIYOR', 'AKTIF')
+          AND p_alis_tarihi <= teslim_tarihi AND p_teslim_tarihi >= alis_tarihi
+    ) THEN
+        RAISE EXCEPTION 'Seçilen tarihler arasında bu araç zaten kiralanmış.';
+    END IF;
 
-    -- Kiralama kaydını ekleme
-    INSERT INTO kiralamalar (kullanici_id, arac_id, alis_sube_id, teslim_sube_id, alis_tarihi, teslim_tarihi, toplam_ucret, kiralama_durumu)
-    VALUES (p_kullanici_id, p_arac_id, p_alis_sube_id, p_teslim_sube_id, p_alis_tarihi, p_teslim_tarihi, v_toplam_ucret, 'ONAY_BEKLIYOR');
+    INSERT INTO public.kiralamalar
+        (kullanici_id, arac_id, alis_sube_id, teslim_sube_id, alis_tarihi, teslim_tarihi, toplam_ucret, kiralama_durumu)
+    VALUES
+        (p_kullanici_id, p_arac_id, p_alis_sube_id, p_teslim_sube_id, p_alis_tarihi, p_teslim_tarihi,
+         (p_teslim_tarihi - p_alis_tarihi) * v_gunluk_ucret, 'AKTIF');
 END;
 $$;
 
@@ -152,7 +154,7 @@ INSERT INTO modeller (marka_id, model_adi, kasa_tipi, yakit_tipi, vites_tipi) VA
 (4, 'Corolla', 'Sedan', 'Hibrit', 'Otomatik');
 
 INSERT INTO araclar (model_id, sube_id, plaka, gunluk_ucret, kilometre, gorsel_url, durum) VALUES
-(1, 1, '06 ABC 101', 1200.00, 25000, 'https://images.unsplash.com/photo-1621007947382-bb3c3994e3fb?w=500', 'MUSAIT'),
-(2, 2, '06 XYZ 202', 1100.00, 42000, 'https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?w=500', 'MUSAIT'),
+(1, 1, '06 ABC 101', 1200.00, 25000, 'https://upload.wikimedia.org/wikipedia/commons/8/88/Renault_Clio_V_%2848049695191%29.jpg', 'MUSAIT'),
+(2, 2, '06 XYZ 202', 1100.00, 42000, 'https://upload.wikimedia.org/wikipedia/commons/e/e6/Fiat_Tipo_Sedan_F.jpg', 'MUSAIT'),
 (3, 1, '06 BMW 320', 3200.00, 15000, 'https://images.unsplash.com/photo-1555215695-3004980ad54e?w=500', 'MUSAIT'),
 (4, 2, '06 TOY 404', 1800.00, 18500, 'https://images.unsplash.com/photo-1623869675781-80aa31012a5a?w=500', 'MUSAIT');

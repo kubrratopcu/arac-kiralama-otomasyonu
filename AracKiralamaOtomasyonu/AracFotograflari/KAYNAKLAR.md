@@ -1,9 +1,11 @@
 # Örnek araç fotoğrafları
 
-Fotoğraflar Wikimedia Commons’tan alınmış ve uygulama için yeniden boyutlandırılmıştır. Galeri görselleri ekrana sığdırmak için kırpabilir.
+Fotoğraflar Wikimedia Commons’tan alınmıştır. Bazı dosyalar uygulama için yeniden boyutlandırılmıştır. Galeri görselleri ekrana sığdırmak için kırpabilir.
 
 | Dosya | Fotoğrafçı ve kaynak | Lisans |
 | --- | --- | --- |
+| renault-clio.jpg | [Guillaume Vachey](https://commons.wikimedia.org/wiki/File:Renault_Clio_V_(48049695191).jpg) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| fiat-egea.jpg | [KGC626](https://commons.wikimedia.org/wiki/File:Fiat_Tipo_Sedan_F.jpg) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | dacia-duster.jpg | [ROCostiTheBunnyCZ](https://commons.wikimedia.org/wiki/File:2021_Dacia_Duster_(facelift)-_front_angle_view.jpg) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | honda-civic.jpg | [Bull-Doser](https://commons.wikimedia.org/wiki/File:2019-2021HondaCivicSedan.jpg) | Kamu malı |
 | peugeot-208.jpg | [Vauxford](https://commons.wikimedia.org/wiki/File:2020_Peugeot_208_GT_Line_Front.jpg) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |

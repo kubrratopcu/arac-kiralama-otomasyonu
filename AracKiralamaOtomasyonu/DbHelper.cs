@@ -75,6 +75,47 @@ namespace AracKiralamaOtomasyonu
             }
         }
 
+        internal static async Task<DataTable> GetDataTableAsync(string query, CancellationToken cancellationToken,
+            params NpgsqlParameter[] parameters)
+        {
+            await using var connection = GetConnection();
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var command = new NpgsqlCommand(query, connection);
+            command.Parameters.AddRange(parameters);
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            var table = new DataTable();
+            try
+            {
+                for (int i = 0; i < reader.FieldCount; i++)
+                    table.Columns.Add(reader.GetName(i), reader.GetFieldType(i));
+
+                table.BeginLoadData();
+                var values = new object[reader.FieldCount];
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    reader.GetValues(values);
+                    table.Rows.Add(values);
+                }
+                table.EndLoadData();
+                table.AcceptChanges();
+                return table;
+            }
+            catch
+            {
+                table.Dispose();
+                throw;
+            }
+        }
+
+        internal static async Task<int> ExecuteNonQueryAsync(string query, params NpgsqlParameter[] parameters)
+        {
+            await using var connection = GetConnection();
+            await connection.OpenAsync().ConfigureAwait(false);
+            await using var command = new NpgsqlCommand(query, connection);
+            command.Parameters.AddRange(parameters);
+            return await command.ExecuteNonQueryAsync().ConfigureAwait(false);
+        }
+
         // 2. METOT: VERİ DEĞİŞTİRME (INSERT, UPDATE, DELETE ve STORED PROCEDURE ÇAĞIRMA)
         // Geriye 'int' döndürür: Veritabanında kaç satırın bu işlemden etkilendiğini bildirir.
         public static int ExecuteNonQuery(string query, params NpgsqlParameter[] parameters)

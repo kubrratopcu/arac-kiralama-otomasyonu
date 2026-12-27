@@ -12,6 +12,8 @@ namespace AracKiralamaOtomasyonu
     {
         // Giriş yapan müşterinin numarasını saklıyoruz.
         private readonly int? kullaniciId;
+        private readonly CancellationTokenSource listeIptali = new();
+        private bool listeYukleniyor;
 
         // Formun tasarım ekranında açılmasını sağlar.
         public KiralamalarimForm() : this(null)
@@ -22,13 +24,24 @@ namespace AracKiralamaOtomasyonu
         public KiralamalarimForm(int? girisYapanKullaniciId)
         {
             InitializeComponent();
-            ModulArayuzu.Kur(this, "Kiralamalarım", "Taleplerinizi takip edin ve bekleyen kiralamaları yönetin.",
+            ModulArayuzu.Kur(this, "Kiralamalarım", "Aktif kiralamalarınızı ve geçmiş kayıtlarınızı görüntüleyin.",
                 null, ModulArayuzu.Islemler(btnKiralamalariListele, btnKiralamaIptal), dgvKiralamalarim);
             kullaniciId = girisYapanKullaniciId;
+            Disposed += KaynaklariBirak;
+            void KaynaklariBirak(object? sender, EventArgs e)
+            {
+                Disposed -= KaynaklariBirak;
+                listeIptali.Cancel();
+                listeIptali.Dispose();
+                (dgvKiralamalarim.DataSource as DataTable)?.Dispose();
+            }
+            if (kullaniciId.HasValue)
+                Shown += (sender, e) => btnKiralamalariListele_Click(sender!, e);
         }
 
-        private void btnKiralamalariListele_Click(object sender, EventArgs e)
+        private async void btnKiralamalariListele_Click(object sender, EventArgs e)
         {
+            if (listeYukleniyor) return;
             // Müşteri numarası gelmemişse listeleme yapmıyoruz.
             if (kullaniciId == null)
             {
@@ -36,6 +49,11 @@ namespace AracKiralamaOtomasyonu
                 return;
             }
 
+            CancellationToken iptal = listeIptali.Token;
+            listeYukleniyor = true;
+            btnKiralamalariListele.Enabled = btnKiralamaIptal.Enabled = false;
+            string dugmeMetni = btnKiralamalariListele.Text;
+            btnKiralamalariListele.Text = "Yükleniyor…";
             try
             {
                 // Yalnızca giriş yapan müşterinin kiralamalarını getiriyoruz.
@@ -56,14 +74,31 @@ namespace AracKiralamaOtomasyonu
         ORDER BY k.alis_tarihi DESC
         """;
 
-                dgvKiralamalarim.DataSource = DbHelper.GetDataTable(
-                    sorgu,
-                    new Npgsql.NpgsqlParameter("kullaniciId", kullaniciId.Value)
-                );
+                var veri = await DbHelper.GetDataTableAsync(sorgu, iptal, new Npgsql.NpgsqlParameter("kullaniciId", kullaniciId.Value));
+                if (iptal.IsCancellationRequested || IsDisposed || Disposing)
+                {
+                    veri.Dispose();
+                    return;
+                }
+
+                var onceki = dgvKiralamalarim.DataSource as DataTable;
+                dgvKiralamalarim.DataSource = veri;
+                onceki?.Dispose();
             }
-            catch (Exception hata)
+            catch (OperationCanceledException) when (iptal.IsCancellationRequested) { }
+            catch (Exception hata) when (hata is Npgsql.NpgsqlException or TypeInitializationException)
             {
-                MessageBox.Show("Kiralamalar yüklenemedi: " + hata.Message);
+                if (!iptal.IsCancellationRequested && !IsDisposed && !Disposing)
+                    MessageBox.Show(this, "Kiralamalar yüklenemedi. Bağlantıyı kontrol edip listeyi yenileyin.");
+            }
+            finally
+            {
+                listeYukleniyor = false;
+                if (!iptal.IsCancellationRequested && !IsDisposed && !Disposing)
+                {
+                    btnKiralamalariListele.Text = dugmeMetni;
+                    btnKiralamalariListele.Enabled = btnKiralamaIptal.Enabled = true;
+                }
             }
         }
 
