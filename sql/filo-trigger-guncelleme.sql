@@ -1,13 +1,10 @@
+-- Önce arac-musteriye-teslim.sql ile teslim alanını oluşturun.
 -- Mevcut kurulumlarda yalnızca trigger fonksiyonunu günceller.
 -- Var olan trg_kiralama_durum_degisimi aynı fonksiyonu çağırmaya devam eder.
 CREATE OR REPLACE FUNCTION public.fn_arac_durum_guncelle()
 RETURNS TRIGGER AS $$
 BEGIN
-    -- Yalnızca aktif kiralama araç durumunu değiştirir.
-    IF NEW.arac_id IS NULL OR (
-        NEW.kiralama_durumu IS DISTINCT FROM 'AKTIF'
-        AND (TG_OP = 'INSERT' OR OLD.kiralama_durumu IS DISTINCT FROM 'AKTIF')
-    ) THEN
+    IF NEW.arac_id IS NULL THEN
         RETURN NEW;
     END IF;
 
@@ -16,10 +13,10 @@ BEGIN
 
     IF EXISTS (
         SELECT 1 FROM public.kiralamalar
-        WHERE arac_id = NEW.arac_id AND kiralama_durumu = 'AKTIF'
+        WHERE arac_id = NEW.arac_id AND kiralama_durumu = 'AKTIF' AND arac_teslim_edildi
     ) THEN
         UPDATE public.araclar SET durum = 'KIRADA'
-        WHERE arac_id = NEW.arac_id AND durum IS DISTINCT FROM 'KIRADA';
+        WHERE arac_id = NEW.arac_id AND durum = 'MUSAIT';
     ELSE
         UPDATE public.araclar SET durum = 'MUSAIT'
         WHERE arac_id = NEW.arac_id AND durum = 'KIRADA';

@@ -262,7 +262,7 @@ namespace AracKiralamaOtomasyonu
 
             if (tamamlandi && !IsDisposed)
             {
-                MessageBox.Show(this, "Kiralamanız başladı.");
+                MessageBox.Show(this, "Kiralama kaydınız oluşturuldu. Araç, alış tarihinde yönetici tarafından teslim edilecektir.");
                 DialogResult = DialogResult.OK;
             }
         }

@@ -51,6 +51,7 @@ CREATE TABLE kiralamalar (
     alis_tarihi DATE NOT NULL,
     teslim_tarihi DATE NOT NULL,
     toplam_ucret DECIMAL(10, 2) NOT NULL,
+    arac_teslim_edildi BOOLEAN NOT NULL DEFAULT FALSE,
     kiralama_durumu VARCHAR(20) DEFAULT 'ONAY_BEKLIYOR' CHECK (kiralama_durumu IN ('ONAY_BEKLIYOR', 'AKTIF', 'TAMAMLANDI', 'IPTAL'))
 );
 
@@ -59,11 +60,7 @@ CREATE TABLE kiralamalar (
 CREATE OR REPLACE FUNCTION public.fn_arac_durum_guncelle()
 RETURNS TRIGGER AS $$
 BEGIN
-    -- Yalnızca aktif kiralama araç durumunu değiştirir.
-    IF NEW.arac_id IS NULL OR (
-        NEW.kiralama_durumu IS DISTINCT FROM 'AKTIF'
-        AND (TG_OP = 'INSERT' OR OLD.kiralama_durumu IS DISTINCT FROM 'AKTIF')
-    ) THEN
+    IF NEW.arac_id IS NULL THEN
         RETURN NEW;
     END IF;
 
@@ -72,10 +69,10 @@ BEGIN
 
     IF EXISTS (
         SELECT 1 FROM public.kiralamalar
-        WHERE arac_id = NEW.arac_id AND kiralama_durumu = 'AKTIF'
+        WHERE arac_id = NEW.arac_id AND kiralama_durumu = 'AKTIF' AND arac_teslim_edildi
     ) THEN
         UPDATE public.araclar SET durum = 'KIRADA'
-        WHERE arac_id = NEW.arac_id AND durum IS DISTINCT FROM 'KIRADA';
+        WHERE arac_id = NEW.arac_id AND durum = 'MUSAIT';
     ELSE
         UPDATE public.araclar SET durum = 'MUSAIT'
         WHERE arac_id = NEW.arac_id AND durum = 'KIRADA';
@@ -85,9 +82,53 @@ END;
 $$ LANGUAGE plpgsql;
 
 CREATE TRIGGER trg_kiralama_durum_degisimi
-AFTER INSERT OR UPDATE OF kiralama_durumu ON kiralamalar
+AFTER INSERT OR UPDATE OF kiralama_durumu, arac_teslim_edildi ON kiralamalar
 FOR EACH ROW
 EXECUTE FUNCTION public.fn_arac_durum_guncelle();
+
+-- Teslim işlemini ve henüz teslim edilmemiş aracın geri alınmasını kontrol eder.
+CREATE OR REPLACE FUNCTION public.fn_kiralama_teslim_kontrolu()
+RETURNS trigger AS $$
+BEGIN
+    IF NEW.arac_teslim_edildi AND NOT OLD.arac_teslim_edildi THEN
+        IF NEW.kiralama_durumu <> 'AKTIF' OR NEW.alis_tarihi > CURRENT_DATE THEN
+            RAISE EXCEPTION 'Araç yalnızca alış tarihi gelen aktif kiralamada teslim edilebilir.';
+        END IF;
+        PERFORM 1 FROM public.araclar WHERE arac_id = NEW.arac_id FOR NO KEY UPDATE;
+        IF NOT EXISTS (SELECT 1 FROM public.araclar WHERE arac_id = NEW.arac_id AND durum = 'MUSAIT')
+           OR EXISTS (SELECT 1 FROM public.kiralamalar WHERE arac_id = NEW.arac_id
+                      AND kiralama_id <> NEW.kiralama_id AND kiralama_durumu = 'AKTIF' AND arac_teslim_edildi) THEN
+            RAISE EXCEPTION 'Araç şu anda teslim için müsait değil.';
+        END IF;
+    END IF;
+    IF NEW.kiralama_durumu = 'TAMAMLANDI' AND OLD.kiralama_durumu IS DISTINCT FROM 'TAMAMLANDI'
+       AND NOT OLD.arac_teslim_edildi THEN
+        RAISE EXCEPTION 'Müşteriye teslim edilmemiş araç teslim alınamaz.';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_kiralama_teslim_kontrolu
+BEFORE UPDATE OF kiralama_durumu, arac_teslim_edildi ON public.kiralamalar
+FOR EACH ROW EXECUTE FUNCTION public.fn_kiralama_teslim_kontrolu();
+
+-- Alış tarihi gelmeden kiralamanın tamamlanmasını engeller.
+CREATE OR REPLACE FUNCTION public.fn_kiralama_teslim_tarihi_kontrolu()
+RETURNS trigger AS $$
+BEGIN
+    IF NEW.kiralama_durumu = 'TAMAMLANDI' AND NEW.alis_tarihi > CURRENT_DATE THEN
+        RAISE EXCEPTION 'Alış tarihi gelmeden kiralama tamamlanamaz.'
+            USING ERRCODE = '23514', CONSTRAINT = 'kiralama_alis_tarihi_kontrolu';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_kiralama_teslim_tarihi_kontrolu
+BEFORE UPDATE OF kiralama_durumu, alis_tarihi ON public.kiralamalar
+FOR EACH ROW
+EXECUTE FUNCTION public.fn_kiralama_teslim_tarihi_kontrolu();
 
 -- 3. STORED PROCEDURE (Tarih çakışması kontrolü ve kiralama oluşturma)
 
