@@ -5,8 +5,6 @@ CREATE TABLE kullanicilar (
     ad_soyad VARCHAR(100) NOT NULL,
     email VARCHAR(100) UNIQUE NOT NULL,
     sifre VARCHAR(100) NOT NULL,
-    telefon VARCHAR(20),
-    ehliyet_no VARCHAR(30),
     rol VARCHAR(20) NOT NULL CHECK (rol IN ('ADMIN', 'MUSTERI'))
 );
 
@@ -137,9 +135,9 @@ $$;
 
 -- 4. ÖRNEK TEST VERİLERİ
 
-INSERT INTO kullanicilar (ad_soyad, email, sifre, telefon, ehliyet_no, rol) VALUES
-('Kübra Admin', 'admin@rentacar.com', 'PAROLA_BELIRLENMEDI', '05551112233', 'B12345', 'ADMIN'),
-('Beyza Müşteri', 'beyza@mail.com', 'PAROLA_BELIRLENMEDI', '05554445566', 'B67890', 'MUSTERI');
+INSERT INTO kullanicilar (ad_soyad, email, sifre, rol) VALUES
+('Kübra Admin', 'admin@rentacar.com', 'PAROLA_BELIRLENMEDI', 'ADMIN'),
+('Beyza Müşteri', 'beyza@mail.com', 'PAROLA_BELIRLENMEDI', 'MUSTERI');
 
 INSERT INTO subeler (sube_adi, sehir, adres) VALUES
 ('Esenboğa Havalimanı Şubesi', 'Ankara', 'Çubuk / Ankara'),
